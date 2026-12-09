@@ -7,8 +7,8 @@ import { fmtData, fmtInstante, moeda, numero } from '@/lib/formato';
 import { percentualSaldo, ROTULO_ORIGEM } from '@/lib/licitacaoProposta';
 import type { AtaDetalhe, AtaResumo } from '@/lib/tiposLicitacao';
 import {
-  Alert, Button, Code, Dash, Definicao, Definicoes, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  EmptyState, Input, LabelledField, PageHeader, Panel, PanelHeader, Pilha, RowMeta, RowTitle, Status, Table, Td, TextLink, Th, Tr,
+  Alert, Button, Code, Dash, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  EmptyState, Faixa, Fato, Fatos, GradeCampos, Input, LabelledField, LinhaAbre, Nota, PageHeader, Panel, PanelHeader, Pilha, RowMeta, RowTitle, Status, Table, Td, TextLink, Th, Tr,
 } from '@/components/page';
 
 type Aviso = { tone: 'error' | 'success'; texto: string };
@@ -43,8 +43,8 @@ export default function AtasPage() {
     <>
       <PageHeader module="Licitações" title="Atas de registro de preços" description="O que a Benenutri ganhou e ainda pode ser empenhado. Cada empenho vira um pedido."
         actions={<Button variant="primary" onClick={() => setRegistrando(true)}>Registrar ata</Button>} />
-      {aviso ? <Alert tone={aviso.tone} className="mb-4">{aviso.texto}</Alert> : null}
       <Pilha>
+        {aviso ? <Alert tone={aviso.tone}>{aviso.texto}</Alert> : null}
         <Panel>
           <PanelHeader title="Atas" hint="Vigente = hoje dentro da vigência. Saldo = registrado − empenhado." />
           {lista && lista.length === 0 ? <EmptyState title="Nenhuma ata registrada" hint="Quando o portal publicar a ata de uma licitação ganha ela aparece aqui; também dá para registrar à mão." /> : (
@@ -52,14 +52,14 @@ export default function AtasPage() {
               <thead><tr><Th>Ata</Th><Th>Órgão</Th><Th>Vigência</Th><Th numeric>Itens</Th><Th numeric>Com saldo</Th><Th>Situação</Th></tr></thead>
               <tbody>
                 {(lista ?? []).map((r) => (
-                  <Tr key={r.ata.id}>
-                    <Td><TextLink onClick={() => abrir(r.ata.id)}>{r.ata.numero}</TextLink><RowMeta>licitação {r.numeroLicitacao ?? r.ata.oportunidadeId} · {ROTULO_ORIGEM[r.ata.origem]}</RowMeta></Td>
+                  <LinhaAbre key={r.ata.id} onAbrir={() => abrir(r.ata.id)} selecionada={aberta?.ata.id === r.ata.id}>
+                    <Td><TextLink onClick={(e) => { e.stopPropagation(); abrir(r.ata.id); }}>{r.ata.numero}</TextLink><RowMeta>licitação {r.numeroLicitacao ?? r.ata.oportunidadeId} · {ROTULO_ORIGEM[r.ata.origem]}</RowMeta></Td>
                     <Td>{r.orgao ?? <Dash />}</Td>
                     <Td>{fmtData(r.ata.vigenciaInicio)} – {fmtData(r.ata.vigenciaFim)}</Td>
                     <Td numeric>{r.ata.itens.length}</Td>
                     <Td numeric>{r.ata.itens.filter((i) => Number(i.saldo) > 0).length}</Td>
                     <Td><Status tone={r.vigente ? 'live' : 'off'}>{r.vigente ? 'vigente' : 'fora da vigência'}</Status></Td>
-                  </Tr>
+                  </LinhaAbre>
                 ))}
               </tbody>
             </Table>
@@ -72,13 +72,13 @@ export default function AtasPage() {
               <Button onClick={() => navigate(`/licitacoes/${aberta.ata.oportunidadeId}/proposta`)}>Proposta</Button>
               <Button variant="primary" onClick={() => setEmpenhando(true)} disabled={!aberta.ata.itens.some((i) => Number(i.saldo) > 0)}>Empenhar</Button>
             </PanelHeader>
-            <div className="grid gap-4 p-4 lg:grid-cols-2">
-              <Definicoes>
-                <Definicao rotulo="Vigência">{fmtData(aberta.ata.vigenciaInicio)} – {fmtData(aberta.ata.vigenciaFim)}</Definicao>
-                <Definicao rotulo="Órgão (CNPJ)">{aberta.ata.orgaoCnpj}</Definicao>
-                <Definicao rotulo="Registro">{aberta.ata.registradoPor ? `${aberta.ata.registradoPor} (${ROTULO_ORIGEM[aberta.ata.origem]})` : ROTULO_ORIGEM[aberta.ata.origem]}</Definicao>
-              </Definicoes>
-            </div>
+            <Faixa>
+              <Fatos>
+                <Fato rotulo="Vigência">{fmtData(aberta.ata.vigenciaInicio)} – {fmtData(aberta.ata.vigenciaFim)}</Fato>
+                <Fato rotulo="CNPJ do órgão">{aberta.ata.orgaoCnpj}</Fato>
+                <Fato rotulo="Registro" detalhe={aberta.ata.registradoPor}>{ROTULO_ORIGEM[aberta.ata.origem]}</Fato>
+              </Fatos>
+            </Faixa>
             <Table>
               <thead><tr><Th>Item</Th><Th numeric>Registrado</Th><Th numeric>Empenhado</Th><Th numeric>Saldo</Th><Th numeric>Preço</Th></tr></thead>
               <tbody>
@@ -94,7 +94,7 @@ export default function AtasPage() {
               </tbody>
             </Table>
             <PanelHeader title="Empenhos" hint="Cada empenho abate o saldo e cria o pedido na mesma hora (RN-012)." />
-            {aberta.empenhos.length === 0 ? <p className="px-4 py-3 text-[13px] text-ink-secondary">Nenhum empenho ainda.</p> : (
+            {aberta.empenhos.length === 0 ? <Nota>Nenhum empenho ainda.</Nota> : (
               <Table>
                 <thead><tr><Th>Empenho</Th><Th>Data</Th><Th numeric>Itens</Th><Th>Pedido</Th><Th>Registro</Th></tr></thead>
                 <tbody>
@@ -145,13 +145,15 @@ function DialogoAta({ oportunidadeId, onFechar, onRegistrada }: { oportunidadeId
         <DialogBody>
           <Pilha>
             {erro ? <Alert tone="error">{erro}</Alert> : null}
-            <LabelledField label="Licitação (id)" obrigatorio><Input value={oportunidade} onChange={(e) => setOportunidade(e.target.value)} inputMode="numeric" /></LabelledField>
+            <LabelledField label="Código da licitação" obrigatorio hint="O número no fim do endereço da análise: /licitacoes/12 é a licitação 12. Vem preenchido quando você chega pela proposta ganha.">
+              <Input value={oportunidade} onChange={(e) => setOportunidade(e.target.value)} inputMode="numeric" />
+            </LabelledField>
             <LabelledField label="Número da ata" obrigatorio><Input value={numero} onChange={(e) => setNumero(e.target.value)} /></LabelledField>
             <LabelledField label="CNPJ do órgão"><Input value={cnpj} onChange={(e) => setCnpj(e.target.value)} inputMode="numeric" /></LabelledField>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <GradeCampos>
               <LabelledField label="Início da vigência" obrigatorio><Input type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} /></LabelledField>
               <LabelledField label="Fim da vigência" obrigatorio><Input type="date" value={fim} onChange={(e) => setFim(e.target.value)} /></LabelledField>
-            </div>
+            </GradeCampos>
           </Pilha>
         </DialogBody>
         <DialogFooter>
@@ -182,15 +184,15 @@ function DialogoEmpenho({ ata, onFechar, onEmpenhado }: { ata: AtaDetalhe; onFec
 
   return (
     <Dialog open onOpenChange={(a) => !a && onFechar()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent largura="media">
         <DialogHeader><DialogTitle>Empenho na ata {ata.ata.numero}</DialogTitle><DialogDescription>Quantidade por item, nunca acima do saldo (RN-011). Cria o pedido ao confirmar.</DialogDescription></DialogHeader>
         <DialogBody>
           <Pilha>
             {erro ? <Alert tone="error">{erro}</Alert> : null}
-            <div className="grid gap-3 sm:grid-cols-2">
+            <GradeCampos>
               <LabelledField label="Número do empenho" obrigatorio><Input value={numeroEmpenho} onChange={(e) => setNumeroEmpenho(e.target.value)} /></LabelledField>
               <LabelledField label="Data"><Input type="date" value={data} onChange={(e) => setData(e.target.value)} /></LabelledField>
-            </div>
+            </GradeCampos>
             <Table>
               <thead><tr><Th>Item</Th><Th numeric>Saldo</Th><Th numeric>Quantidade</Th></tr></thead>
               <tbody>

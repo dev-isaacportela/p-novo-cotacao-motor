@@ -7,8 +7,8 @@ import { motor, ErroMotor } from '@/lib/motor';
 import { fmtData, fmtInstante, moeda, numero } from '@/lib/formato';
 import { ROTULO_MARCA } from '@/lib/cobertura';
 import {
-  aderencia, diasAte, nomeModalidade, nomeProprio, paginasDoTexto, porteDaPreLeitura, proximoPasso, ROTULO_ESTADO_PONTO, ROTULO_EVENTO,
-  ROTULO_EXIGENCIA, ROTULO_PRIORIDADE, ROTULO_STATUS_LICITACAO, TOM_ESTADO_PONTO, TOM_EXIGENCIA, TOM_STATUS_LICITACAO, tomDaPrioridade, valorDoItem, valorNoEscopo,
+  aderencia, detalheDoEvento, diasAte, nomeModalidade, nomeProprio, paginasDoTexto, porteDaPreLeitura, proximoPasso, ROTULO_ESTADO_PONTO, ROTULO_EVENTO,
+  ROTULO_EXIGENCIA, ROTULO_PRIORIDADE, ROTULO_STATUS_LICITACAO, tituloDoEvento, TOM_ESTADO_PONTO, TOM_EXIGENCIA, TOM_STATUS_LICITACAO, tomDaPrioridade, valorDoItem, valorNoEscopo,
   type Aba,
 } from '@/lib/licitacao';
 import type { Achado, Documento, Exigencia, LicitacaoDetalhe, PontoEstrategia } from '@/lib/tiposLicitacao';
@@ -80,7 +80,7 @@ export default function AnalisePage() {
   const pendentes = d.exigencias.filter((e) => e.status !== 'ATENDIDO' && !e.justificativa);
   // sem edital lido não há exigência, e "nenhuma pendente" não quer dizer tudo atendido (o motor recusa com RN-011)
   const conciliada = d.edital != null && ['CONCILIACAO', 'ESTRATEGIA'].includes(c.etapa ?? '');
-  const passo = proximoPasso(c.status, conciliada, pendentes.length, c.decisao === 'PARTICIPAR');
+  const passo = proximoPasso(c.status, conciliada, pendentes.length, c.decisao === 'PARTICIPAR', c.marcas.includes('SEM_TEXTO_EDITAL'));
   const porte = porteDaPreLeitura(d.preLeitura?.porte);
   const escopo = valorNoEscopo(c);
 
@@ -439,11 +439,14 @@ function Historico({ id }: { id: number }) {
   return (
     <Cartao>
       <LinhaDoTempo>
-        {eventos.map((e) => (
-          <Momento key={e.id} quando={fmtInstante(e.em)} titulo={<>{e.acao.toLowerCase()} · {ORIGEM[e.origem]} {e.autor}{e.regra ? <> · <Code>{e.regra}</Code></> : null}</>}>
-            {Object.entries(e.depois ?? {}).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`).join(' · ')}
-          </Momento>
-        ))}
+        {eventos.map((e) => {
+          const quem = e.autor && e.autor.toLowerCase() !== ORIGEM[e.origem] ? `${ORIGEM[e.origem]} ${e.autor}` : ORIGEM[e.origem];
+          return (
+            <Momento key={e.id} quando={<>{fmtInstante(e.em)} · {quem}{e.regra ? <> · <Code>{e.regra}</Code></> : null}</>} titulo={tituloDoEvento(e)}>
+              {detalheDoEvento(e.depois) || null}
+            </Momento>
+          );
+        })}
       </LinhaDoTempo>
     </Cartao>
   );

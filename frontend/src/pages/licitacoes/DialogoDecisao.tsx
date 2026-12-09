@@ -1,10 +1,16 @@
 // Decisão humana (RF-008, RN-001): participar dispara a leitura completa; não participar exige motivo. Usado na triagem e na análise.
 import { useState } from 'react';
 import { motor, ErroMotor } from '@/lib/motor';
+import { nomeProprio } from '@/lib/licitacao';
 import type { LicitacaoResumo } from '@/lib/tiposLicitacao';
 import {
-  Alert, Button, CheckRow, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, LabelledField, Pilha, Textarea,
+  Alert, Button, CheckRow, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Escolha, LabelledField, Pilha, Textarea,
 } from '@/components/page';
+
+const OPCOES = [
+  { valor: 'sim', rotulo: 'Participar', hint: 'Dispara a leitura completa do edital pela IA.' },
+  { valor: 'nao', rotulo: 'Não participar', hint: 'Sai pela camada de decisão; dá para resgatar depois.' },
+] as const;
 
 export function DialogoDecisao({ licitacao, onFechar, onDecidido }: { licitacao: LicitacaoResumo | null; onFechar: () => void; onDecidido: (status: string) => void }) {
   const [participar, setParticipar] = useState<boolean | null>(null);
@@ -31,13 +37,12 @@ export function DialogoDecisao({ licitacao, onFechar, onDecidido }: { licitacao:
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Decidir sobre {licitacao?.numero ?? 'a licitação'}</DialogTitle>
-          <DialogDescription>{licitacao?.orgao} · {licitacao?.objeto}</DialogDescription>
+          <DialogDescription>{nomeProprio(licitacao?.orgao)} · {licitacao?.objeto}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <Pilha>
             {erro ? <Alert tone="error">{erro}</Alert> : null}
-            <CheckRow marcado={participar === true} onToggle={() => setParticipar(true)} hint="Dispara a leitura completa do edital pela IA.">Participar</CheckRow>
-            <CheckRow marcado={participar === false} onToggle={() => setParticipar(false)} hint="Sai pela camada de decisão; dá para resgatar depois.">Não participar</CheckRow>
+            <Escolha rotulo="Decisão" valor={participar === null ? null : participar ? 'sim' : 'nao'} onMudar={(v) => setParticipar(v === 'sim')} opcoes={[...OPCOES]} />
             <LabelledField label="Motivo" obrigatorio={participar === false} hint={participar === false ? 'Obrigatório ao não participar (RF-008).' : 'Opcional.'}>
               <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} />
             </LabelledField>

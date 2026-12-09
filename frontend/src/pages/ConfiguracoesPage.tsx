@@ -5,7 +5,7 @@ import { motor, ErroMotor } from '@/lib/motor';
 import { fmtData, fmtInstante, moeda } from '@/lib/formato';
 import type { Configuracao, Exclusao, Piso, Trabalho } from '@/lib/tipos';
 import type { SituacaoTabelaGoverno } from '@/lib/tiposLicitacao';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/page';
 import {
   Alert, Button, Code, Dash, EmptyState, Field, Input, LabelledField, PageHeader, Panel, PanelHeader, Pilha, SelectMenu, Status, Table, Td, TextLink, Th, Tr,
 } from '@/components/page';

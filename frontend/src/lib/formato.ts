@@ -29,7 +29,7 @@ export function quantidade(valor: string | number | null | undefined, unidade?: 
   const n = Number(valor);
   if (valor === null || valor === undefined || valor === '' || !Number.isFinite(n)) return '';
   const texto = n.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
-  return unidade ? `${texto} ${unidade}` : texto;
+  return unidade ? `${texto}\u00a0${unidade}` : texto;   // espaço que não quebra: a unidade não cai para a linha de baixo
 }
 
 /** Número com separador pt-BR e até `casas` decimais; nulo ⇒ vazio. */

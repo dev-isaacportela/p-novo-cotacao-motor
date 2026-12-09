@@ -5,11 +5,11 @@ import { useNavigate } from 'react-router-dom';
 import { motor, ErroMotor } from '@/lib/motor';
 import { fmtData, moeda } from '@/lib/formato';
 import { ROTULO_MARCA } from '@/lib/cobertura';
-import { aderencia, itensDoEscopo, ROTULO_PRIORIDADE, ROTULO_STATUS_LICITACAO, TOM_STATUS_LICITACAO, tomDaPrioridade, valorNoEscopo } from '@/lib/licitacao';
+import { aderencia, itensDoEscopo, nomeModalidade, nomeProprio, ROTULO_PRIORIDADE, ROTULO_STATUS_LICITACAO, TOM_STATUS_LICITACAO, tomDaPrioridade, valorNoEscopo } from '@/lib/licitacao';
 import type { LicitacaoLista, LicitacaoResumo } from '@/lib/tiposLicitacao';
 import {
-  Alert, Badge, Button, Code, Dash, EmptyState, Field, FilterChip, Input, LabelledField, PageHeader, Pagination, Panel, Pilha, RowMeta, RowTitle,
-  SelectMenu, Selos, Status, Table, Td, TextLink, Th, Toolbar, Tr,
+  Alert, Badge, Button, Code, Dash, EmptyState, Field, FilterChip, Input, LabelledField, LinhaAbre, PageHeader, Pagination, Panel, Pilha, Resumido, RowMeta,
+  SelectMenu, Selos, Status, Table, Td, TextLink, Th, Toolbar,
 } from '@/components/page';
 import { DialogoCaptar, type Captada } from './DialogoCaptar';
 import { DialogoDecisao } from './DialogoDecisao';
@@ -74,25 +74,28 @@ export default function TriagemPage() {
 
   const ultimaPagina = lista ? Math.max(1, Math.ceil(lista.total / lista.tamanho)) : 1;
   const decidivel = (s: string) => s === 'EM_DECISAO' || s === 'EM_ESPERA';
+  const filtrando = Boolean(filtros.status || filtros.prioridade || filtros.uf);
+  const aplicarUf = () => mudar({ uf: uf.trim().toUpperCase() });
+  const limpar = () => { setUf(''); mudar({ status: '', prioridade: '', uf: '' }); };
 
   return (
     <>
       <PageHeader module="Licitações" title="Triagem" description="Licitações pré-lidas pela IA, da sessão mais próxima para a mais distante. A decisão é sua." actions={<><Button onClick={carregar} disabled={ocupado}>Atualizar</Button><Button variant="primary" onClick={() => setCaptando(true)}>Captar do PNCP</Button></>} />
-      {aviso ? <Alert tone={aviso.tone} className="mb-4">{aviso.texto}</Alert> : null}
       <Pilha>
+        {aviso ? <Alert tone={aviso.tone}>{aviso.texto}</Alert> : null}
         <Panel>
           <Toolbar>
             <Field label="Status"><SelectMenu value={filtros.status} onChange={(v) => mudar({ status: v })} options={STATUS} label="Status" className="w-56" /></Field>
             <Field label="Prioridade"><SelectMenu value={filtros.prioridade} onChange={(v) => mudar({ prioridade: v })} options={PRIORIDADES} label="Prioridade" className="w-36" /></Field>
-            <form onSubmit={(e) => { e.preventDefault(); mudar({ uf: uf.trim().toUpperCase() }); }} className="contents">
-              <LabelledField label="UF"><Input value={uf} onChange={(e) => setUf(e.target.value)} maxLength={2} className="w-16" /></LabelledField>
-              <Button type="submit" size="sm">Filtrar</Button>
-            </form>
+            <LabelledField label="UF"><Input value={uf} onChange={(e) => setUf(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') aplicarUf(); }} maxLength={2} className="w-16" /></LabelledField>
+            <Button size="sm" onClick={aplicarUf}>Filtrar</Button>
             {filtros.uf ? <FilterChip label="UF" value={filtros.uf} onClear={() => { setUf(''); mudar({ uf: '' }); }} /> : null}
           </Toolbar>
 
           {lista && lista.itens.length === 0 ? (
-            <EmptyState title="Nada para decidir" hint="Capte uma licitação do PNCP pelo id; depois do funil e da pré-leitura ela aparece aqui." action={<Button onClick={() => setCaptando(true)}>Captar do PNCP</Button>} />
+            filtrando
+              ? <EmptyState title="Nada neste filtro" hint="Nenhuma licitação com esse status, prioridade e UF." action={<Button onClick={limpar}>Limpar filtros</Button>} />
+              : <EmptyState title="Nada para decidir" hint="Capte uma licitação do PNCP pelo id; depois do funil e da pré-leitura ela aparece aqui." action={<Button onClick={() => setCaptando(true)}>Captar do PNCP</Button>} />
           ) : (
             <Table>
               <thead>
@@ -103,15 +106,16 @@ export default function TriagemPage() {
               <tbody>
                 {(lista?.itens ?? []).map((l) => {
                   const escopo = valorNoEscopo(l);
+                  const abrir = () => navigate(`/licitacoes/${l.id}`);
                   return (
-                  <Tr key={l.id} onClick={() => navigate(`/licitacoes/${l.id}`)} className="cursor-pointer">
-                    <Td>{l.sessaoEm ? fmtData(l.sessaoEm) : <Dash />}<RowMeta>{l.modalidade?.toLowerCase()}</RowMeta></Td>
+                  <LinhaAbre key={l.id} onAbrir={abrir}>
+                    <Td>{l.sessaoEm ? fmtData(l.sessaoEm) : <Dash />}<RowMeta>{nomeModalidade(l.modalidade)}</RowMeta></Td>
                     <Td>
-                      <RowTitle>{l.numero ?? l.id}</RowTitle>
-                      <RowMeta>{l.orgao} · {[l.municipio, l.uf].filter(Boolean).join('/')}</RowMeta>
+                      <TextLink onClick={(e) => { e.stopPropagation(); abrir(); }}>{l.numero ?? l.id}</TextLink>
+                      <RowMeta>{[nomeProprio(l.orgao), [l.municipio, l.uf].filter(Boolean).join('/')].filter(Boolean).join(' · ')}</RowMeta>
                       <RowMeta>{l.fontes.map((f) => <Code key={f}>{f}</Code>)}</RowMeta>
                     </Td>
-                    <Td><span className="line-clamp-2 max-w-md">{l.objeto}</span>{l.resumoIa ? <RowMeta>{l.resumoIa}</RowMeta> : null}</Td>
+                    <Td><Resumido>{l.objeto ?? ''}</Resumido>{l.resumoIa ? <RowMeta>{l.resumoIa}</RowMeta> : null}</Td>
                     <Td numeric>
                       {l.valorEstimado != null ? moeda(l.valorEstimado) : <Dash />}
                       {escopo ? <RowMeta>no escopo: {escopo.valor}{escopo.rotulo ? ` (${escopo.rotulo})` : ''}</RowMeta> : null}
@@ -131,7 +135,7 @@ export default function TriagemPage() {
                       {decidivel(l.status) ? <TextLink onClick={(e) => { e.stopPropagation(); setDecidindo(l); }}>Decidir</TextLink> : null}
                       {l.status === 'NAO_PARTICIPAR' ? <TextLink onClick={(e) => { e.stopPropagation(); resgatar(l); }}>Resgatar</TextLink> : null}
                     </Td>
-                  </Tr>
+                  </LinhaAbre>
                   );
                 })}
               </tbody>

@@ -29,6 +29,8 @@ import { Input as InputPrimitive } from '@/components/ui/input';
 import { Badge as BadgePrimitive } from '@/components/ui/badge';
 import { Alert as AlertPrimitive, AlertDescription as AlertDescriptionPrimitive } from '@/components/ui/alert';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { DialogContent as DialogContentPrimitive } from '@/components/ui/dialog';
+import { TabsList as TabsListPrimitive } from '@/components/ui/tabs';
 import {
   accentInsensitiveFilter,
   Command,
@@ -42,12 +44,11 @@ import {
 export { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 export { Input } from '@/components/ui/input';
 export { Textarea } from '@/components/ui/textarea';
-export { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+export { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs';
 export {
   Dialog,
   DialogBody,
   DialogClose,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -1100,7 +1101,9 @@ export function PainelGrafico({
 }) {
   return (
     <Panel
-      className={cn('flex flex-col gap-3 p-4', largura === 'total' && 'lg:col-span-2')}
+      // `min-w-0`: item de grade não encolhe abaixo do conteúdo, e o recharts fixa a largura medida em px —
+      // sem isto o gráfico empurrava a página para o lado no celular.
+      className={cn('flex min-w-0 flex-col gap-3 p-4', largura === 'total' && 'lg:col-span-2')}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -1118,6 +1121,24 @@ export function PainelGrafico({
 }
 
 // ── 8.8 Revisão e detalhe (spec 001 do cotacao-motor) ─────────────────────
+
+/**
+ * Faixa de abas que rola por dentro quando não cabe. A lista do primitivo é `w-fit`: com cinco abas num celular ela
+ * passava da largura da tela e a página inteira ganhava rolagem horizontal.
+ */
+export function TabsList({ className, ...props }: React.ComponentProps<typeof TabsListPrimitive>) {
+  return <TabsListPrimitive className={cn('max-w-full justify-start overflow-x-auto [scrollbar-width:none]', className)} {...props} />;
+}
+
+const LARGURA_DIALOGO = { padrao: '', media: 'sm:max-w-2xl', larga: 'sm:max-w-4xl' } as const;
+
+/**
+ * Diálogo com largura nomeada. O primitivo fixa `sm:max-w-lg`; um `max-w-4xl` solto na tela perde para ele a partir de
+ * `sm` e a tabela do diálogo fica cortada. `media` é para formulário com tabela curta, `larga` para tabela de quatro colunas.
+ */
+export function DialogContent({ largura = 'padrao', className, ...props }: React.ComponentProps<typeof DialogContentPrimitive> & { largura?: keyof typeof LARGURA_DIALOGO }) {
+  return <DialogContentPrimitive className={cn(LARGURA_DIALOGO[largura], className)} {...props} />;
+}
 
 /** Cartão de item da revisão: três colunas a partir de `lg` (pedido · casamento · proposta), uma no mobile. */
 export function Cartao({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -1262,7 +1283,164 @@ export function Contador({ rotulo, valor, ativo, onClick }: { rotulo: string; va
   );
 }
 
-/** Cabeçalho que fica fixo no topo da revisão enquanto os cartões rolam. */
+/**
+ * Cabeçalho que fica fixo no topo da revisão enquanto os cartões rolam. Só gruda a partir de `lg`: no celular ele tomava
+ * um terço da tela e a lista rolava numa fresta.
+ */
 export function CabecalhoFixo({ children }: { children: React.ReactNode }) {
-  return <div className="sticky -top-8 z-20 mb-4 rounded-2xl border border-rule-table bg-card p-4 shadow-sm">{children}</div>;
+  return <div className="z-20 mb-4 rounded-2xl border border-rule-table bg-card p-4 shadow-sm lg:sticky lg:-top-8">{children}</div>;
+}
+
+/**
+ * Linha que abre o detalhe com um clique em qualquer ponto. O clique na linha é atalho de mouse; o caminho de teclado e
+ * de leitor de tela é o `TextLink` do título, dentro da própria linha. `selecionada` marca a linha aberta ao lado.
+ */
+export function LinhaAbre({ onAbrir, selecionada, children }: { onAbrir: () => void; selecionada?: boolean; children: React.ReactNode }) {
+  return (
+    <Tr onClick={onAbrir} aria-selected={selecionada || undefined} className={cn('cursor-pointer', selecionada && 'bg-accent')}>
+      {children}
+    </Tr>
+  );
+}
+
+/**
+ * Ações de texto na última célula da linha: lado a lado a partir de `lg`, empilhadas abaixo disso, e nenhuma quebra no
+ * meio do rótulo ("Nova / validade" em três linhas numa coluna espremida).
+ */
+export function AcoesDaLinha({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex flex-col items-end gap-1 whitespace-nowrap lg:flex-row lg:items-center lg:gap-3">{children}</span>;
+}
+
+/** Texto longo de célula (objeto da licitação) em até duas linhas; o texto inteiro fica no `title`. */
+export function Resumido({ children }: { children: string }) {
+  return <span className="line-clamp-2 max-w-md" title={children}>{children}</span>;
+}
+
+/** Trecho de texto que pede atenção (falta para aprovar) ou acusa erro (preço abaixo do mínimo) dentro de uma linha. */
+export function Realce({ tom, children }: { tom: 'attention' | 'alert'; children: React.ReactNode }) {
+  return <span className={tom === 'alert' ? 'text-destructive' : 'text-attention'}>{children}</span>;
+}
+
+/** Lista com marcador dentro de aviso ou cartão. */
+export function Lista({ children }: { children: React.ReactNode }) {
+  return <ul className="mt-1 list-disc pl-5">{children}</ul>;
+}
+
+/** Bloco de conteúdo dentro do `Panel`, com o respiro do cabeçalho e filete embaixo (some quando é o último). */
+export function Faixa({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col gap-3 border-b border-rule-row px-4 py-3 last:border-b-0">{children}</div>;
+}
+
+/** Uma frase no lugar da tabela vazia, quando um `EmptyState` inteiro seria barulho (seção secundária do painel). */
+export function Nota({ children }: { children: React.ReactNode }) {
+  return <p className="px-4 py-3 text-[13px] text-ink-secondary">{children}</p>;
+}
+
+const GRADE_CAMPOS = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-2 lg:grid-cols-3' } as const;
+
+/**
+ * Grade de campos de formulário: uma coluna no celular, duas a partir de `sm`, três a partir de `lg` se pedido.
+ * Alinha pelo topo: campo com dica embaixo não empurra o vizinho para fora da linha.
+ */
+export function GradeCampos({ colunas = 2, children }: { colunas?: keyof typeof GRADE_CAMPOS; children: React.ReactNode }) {
+  return <div className={cn('grid items-start gap-3', GRADE_CAMPOS[colunas])}>{children}</div>;
+}
+
+/** Lista estreita de escolha à esquerda (versões) e o detalhe do escolhido à direita; empilha abaixo de `lg`. */
+export function ComIndice({ indice, children }: { indice: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
+      <div className="min-w-0">{indice}</div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Escolha exclusiva entre poucas opções com explicação (participar / não participar). `CheckRow` é caixa de marcar:
+ * para "um ou outro" o indicador é redondo, o leitor de tela ouve "botão de opção, 1 de 2" e as setas trocam a opção.
+ */
+export function Escolha<T extends string>({
+  rotulo,
+  valor,
+  onMudar,
+  opcoes,
+}: {
+  rotulo: string;
+  valor: T | null;
+  onMudar: (valor: T) => void;
+  opcoes: { valor: T; rotulo: string; hint?: React.ReactNode }[];
+}) {
+  const botoes = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const escolhido = opcoes.findIndex((o) => o.valor === valor);
+
+  function tecla(e: React.KeyboardEvent, i: number) {
+    const passo = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    if (!passo) return;
+    e.preventDefault();
+    const j = (i + passo + opcoes.length) % opcoes.length;
+    onMudar(opcoes[j].valor);
+    botoes.current[j]?.focus();
+  }
+
+  return (
+    <div role="radiogroup" aria-label={rotulo} className="flex flex-col">
+      {opcoes.map((o, i) => {
+        const marcado = o.valor === valor;
+        return (
+          <button
+            key={o.valor}
+            ref={(el) => { botoes.current[i] = el; }}
+            type="button"
+            role="radio"
+            aria-checked={marcado}
+            tabIndex={marcado || (escolhido < 0 && i === 0) ? 0 : -1}
+            onClick={() => onMudar(o.valor)}
+            onKeyDown={(e) => tecla(e, i)}
+            className={cn(
+              'flex w-full items-start gap-2.5 rounded-xl px-2 py-2 text-left text-[13px] transition-colors',
+              'hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none'
+            )}
+          >
+            <span
+              className={cn(
+                'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border bg-card transition-colors',
+                marcado ? 'border-primary' : 'border-input'
+              )}
+              aria-hidden
+            >
+              {marcado ? <span className="size-2 rounded-full bg-primary" /> : null}
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className={marcado ? 'text-ink' : 'text-ink-secondary'}>{o.rotulo}</span>
+              {o.hint ? <span className="text-[12px] text-ink-secondary">{o.hint}</span> : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** O par Gráfico/Tabela que mora em `acoes` do `PainelGrafico` (§9.7): todo gráfico precisa poder virar tabela. */
+export function AlternaVisao({ visao, onMudar }: { visao: 'grafico' | 'tabela'; onMudar: (visao: 'grafico' | 'tabela') => void }) {
+  return (
+    <div role="group" aria-label="Visão" className="inline-flex h-8 shrink-0 items-center rounded-lg bg-muted p-0.5">
+      {(['grafico', 'tabela'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={visao === v}
+          onClick={() => onMudar(v)}
+          className={cn(
+            'h-full rounded-md px-3 text-[12px] font-semibold transition-colors',
+            'focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none',
+            visao === v ? 'bg-card text-primary shadow-sm' : 'text-ink-secondary hover:text-ink'
+          )}
+        >
+          {v === 'grafico' ? 'Gráfico' : 'Tabela'}
+        </button>
+      ))}
+    </div>
+  );
 }

@@ -2,14 +2,15 @@
 // do texto do edital em páginas para o salto a partir de um achado. Sem React, sem SDK — `tests/licitacao.test.mjs`.
 
 import { moeda } from './formato.ts';
+import { ROTULO_MARCA } from './cobertura.ts';
 
 export type Tom = 'live' | 'attention' | 'alert' | 'off';
 
-/** Aderência 0–100 vinda da pré-leitura ⇒ "80 %"; vazio sem valor. */
+/** Aderência 0–100 vinda da pré-leitura ⇒ "80 %"; vazio sem valor. O espaço não quebra: o número não se separa do símbolo. */
 export function aderencia(valor: number | string | null | undefined): string {
   const n = Number(valor);
   if (valor == null || valor === '' || !Number.isFinite(n)) return '';
-  return `${Math.round(n)} %`;
+  return `${Math.round(n)}\u00a0%`;
 }
 
 export const ROTULO_PRIORIDADE: Record<string, string> = { ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' };
@@ -166,10 +167,14 @@ export interface ProximoPasso { texto: string; aba?: Aba; acao?: string }
 /**
  * O que falta para a licitação andar, em uma frase (spec 006 RF-008, RN-011; desde 30/10/2026 as exigências pendentes
  * seguram a aprovação da proposta, não a montagem). `conciliada` = edital lido e conciliado;
- * `pendentes` = exigências sem documento atendido nem justificativa. Null quando a ação do cabeçalho já basta ou não há passo.
+ * `pendentes` = exigências sem documento atendido nem justificativa; `semTexto` = edital escaneado (marca SEM_TEXTO_EDITAL),
+ * em que a leitura não roda e prometer "atualize em instantes" seria mentira. Null quando a ação do cabeçalho já basta ou não há passo.
  */
-export function proximoPasso(status: string, conciliada: boolean, pendentes: number, decisaoParticipar: boolean): ProximoPasso | null {
+export function proximoPasso(status: string, conciliada: boolean, pendentes: number, decisaoParticipar: boolean, semTexto = false): ProximoPasso | null {
   if (status === 'EM_DECISAO' || status === 'EM_ESPERA') return { texto: 'Leia o parecer da pré-leitura e decida se a Benenutri participa.', aba: 'parecer' };
+  if (status === 'EM_ANALISE' && !conciliada && semTexto) {
+    return { texto: 'O edital não tem texto extraível (escaneado): a leitura por IA e a conciliação com o cofre não rodam. Leia os arquivos no portal; sem a conciliação o motor não libera a proposta (RN-011).' };
+  }
   if (status === 'EM_ANALISE' && !conciliada) {
     return { texto: decisaoParticipar ? 'O edital está sendo lido e conciliado com o cofre. Atualize em instantes.' : 'A leitura do edital começa depois da decisão de participar.' };
   }
@@ -179,4 +184,44 @@ export function proximoPasso(status: string, conciliada: boolean, pendentes: num
   if (status === 'EM_ANALISE') return { texto: 'Documentos resolvidos. Marque como pronta para montar a proposta.' };
   if (status === 'PRONTA_PARA_PROPOSTA') return { texto: 'Monte a proposta: os itens, preços e tetos saem da leitura do edital.' };
   return null;
+}
+
+// ── Histórico ─────────────────────────────────────────────────────────────
+
+const ROTULO_ACAO: Record<string, string> = {
+  STATUS: 'Situação', FUNIL: 'Funil', PRE_LEITURA: 'Pré-leitura', DECISAO: 'Decisão', CALENDARIO: 'Calendário', LEITURA: 'Leitura do edital',
+  CONCILIACAO: 'Conciliação com o cofre', MONTAR_PROPOSTA: 'Proposta montada', PROPOSTA_COM_PENDENCIAS: 'Proposta com exigências pendentes',
+};
+
+const ROTULO_CAMPO: Record<string, string> = { decisao: 'decisão', estrategico: 'estratégica', funilVersao: 'versão do funil', aderencia: 'aderência', promptVersao: 'versão do prompt',
+  semCorrespondencia: 'sem correspondência', inviaveis: 'inviáveis', infoSuficiente: 'informação suficiente' };
+
+/** "itensNoEscopo" ⇒ "itens no escopo"; "tetoAConferir" ⇒ "teto a conferir"; "PRE_LEITURA" ⇒ "pre leitura". */
+function porExtenso(chave: string): string {
+  return chave.replace(/_/g, ' ').replace(/([a-zà-ú0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-zà-ú])/g, '$1 $2').toLowerCase();
+}
+
+function valorDoCampo(v: unknown): string {
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  if (Array.isArray(v)) return v.map(valorDoCampo).join(', ');
+  const s = String(v);
+  if (s === 'true' || s === 'false') return s === 'true' ? 'sim' : 'não';
+  if (/^[A-Z][A-Z_]+$/.test(s)) return ROTULO_STATUS_LICITACAO[s] ?? ROTULO_MARCA[s] ?? ROTULO_CAMADA[s] ?? ROTULO_PRIORIDADE[s] ?? porExtenso(s);
+  return s;
+}
+
+/** Título de um evento da auditoria: a mudança de situação vira "Situação: Em análise → Pronta para proposta"; o resto, o nome da ação. */
+export function tituloDoEvento(e: { acao: string; antes: Record<string, unknown> | null; depois: Record<string, unknown> | null }): string {
+  const nome = ROTULO_ACAO[e.acao] ?? porExtenso(e.acao).replace(/^./, (c) => c.toUpperCase());
+  if (e.depois?.status == null) return nome;
+  const de = e.antes?.status != null ? `${valorDoCampo(e.antes.status)} → ` : '';
+  return `${nome}: ${de}${valorDoCampo(e.depois.status)}`;
+}
+
+/** O que o evento gravou além da situação, como "campo: valor"; vazio (ou "null" do motor) não aparece. */
+export function detalheDoEvento(depois: Record<string, unknown> | null | undefined): string {
+  return Object.entries(depois ?? {})
+    .filter(([k, v]) => k !== 'status' && v != null && v !== '' && v !== 'null')
+    .map(([k, v]) => `${ROTULO_CAMPO[k] ?? porExtenso(k)}: ${valorDoCampo(v)}`)
+    .join(' · ');
 }

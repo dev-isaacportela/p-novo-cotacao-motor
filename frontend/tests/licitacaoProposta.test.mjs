@@ -1,12 +1,12 @@
 // T-391: regra pura da proposta de licitação e das atas (spec 007). Node puro.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { avaliarPreco, pendenciasPorItem, percentualSaldo, tomDaLinha } from '../src/lib/licitacaoProposta.ts';
+import { avaliarPreco, pendenciasPorItem, percentualSaldo, rotuloSituacaoLinha, tomDaLinha } from '../src/lib/licitacaoProposta.ts';
 
 test('C-011: saldo da ata em percentual inteiro', () => {
-  assert.equal(percentualSaldo(700, 1000), '70 %');
-  assert.equal(percentualSaldo('1000.0000', '1000'), '100 %');
-  assert.equal(percentualSaldo(0, 1000), '0 %');
+  assert.equal(percentualSaldo(700, 1000), '70\u00a0%');
+  assert.equal(percentualSaldo('1000.0000', '1000'), '100\u00a0%');
+  assert.equal(percentualSaldo(0, 1000), '0\u00a0%');
   assert.equal(percentualSaldo(5, 0), '');
   assert.equal(percentualSaldo(null, null), '');
 });
@@ -33,4 +33,11 @@ test('tom da linha: inviável alerta, teto a conferir atenção, declinado apaga
   assert.equal(tomDaLinha(['TETO_A_CONFERIR'], false), 'attention');
   assert.equal(tomDaLinha(['TETO_APLICADO'], false), 'live');
   assert.equal(tomDaLinha(['INVIAVEL'], true), 'off');
+});
+
+test('situação da linha com acento', () => {
+  assert.equal(rotuloSituacaoLinha('SEM_CORRESPONDENCIA'), 'sem correspondência');
+  assert.equal(rotuloSituacaoLinha('SUGERIDO'), 'sugerido');
+  assert.equal(rotuloSituacaoLinha('ESTADO_NOVO'), 'estado novo', 'desconhecida não vaza sublinhado');
+  assert.equal(rotuloSituacaoLinha(null), '');
 });

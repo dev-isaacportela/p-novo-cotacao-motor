@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { aderencia, paginasDoTexto, situacaoDocumento, tomDaPrioridade } from '../src/lib/licitacao.ts';
 
-test('aderência vira percentual inteiro com espaço', () => {
-  assert.equal(aderencia(80), '80 %');
-  assert.equal(aderencia('79.6'), '80 %');
+test('aderência vira percentual inteiro com espaço que não quebra', () => {
+  assert.equal(aderencia(80), '80\u00a0%');
+  assert.equal(aderencia('79.6'), '80\u00a0%');
   assert.equal(aderencia(null), '');
   assert.equal(aderencia('x'), '');
 });
@@ -74,4 +74,22 @@ test('RN-011: próximo passo da análise', async () => {
   assert.match(proximoPasso('EM_ANALISE', true, 1, true)?.texto ?? '', /1 exigência de habilitação está .* só trava a aprovação/);
   assert.match(proximoPasso('EM_ANALISE', true, 0, true)?.texto ?? '', /pronta/);
   assert.equal(proximoPasso('EM_REVISAO', true, 0, true), null);
+  // edital escaneado: a leitura não roda, então não se promete "atualize em instantes"
+  const semTexto = proximoPasso('EM_ANALISE', false, 0, true, true)?.texto ?? '';
+  assert.match(semTexto, /não tem texto extraível/);
+  assert.doesNotMatch(semTexto, /instantes/);
+});
+
+test('histórico: evento da auditoria em português', async () => {
+  const { tituloDoEvento, detalheDoEvento } = await import('../src/lib/licitacao.ts');
+  assert.equal(tituloDoEvento({ acao: 'STATUS', antes: { status: 'EM_ANALISE' }, depois: { status: 'PRONTA_PARA_PROPOSTA' } }), 'Situação: Em análise → Pronta para proposta');
+  assert.equal(tituloDoEvento({ acao: 'STATUS', antes: null, depois: { status: 'NOVA' } }), 'Situação: Nova');
+  assert.equal(tituloDoEvento({ acao: 'MONTAR_PROPOSTA', antes: null, depois: { linhas: 12 } }), 'Proposta montada');
+  assert.equal(tituloDoEvento({ acao: 'ACAO_NOVA_DO_MOTOR', antes: null, depois: null }), 'Acao nova do motor');
+  assert.equal(detalheDoEvento({ status: 'EM_REVISAO' }), '', 'a situação já está no título');
+  assert.equal(detalheDoEvento({ motivo: 'null', decisao: 'PARTICIPAR', estrategico: false }), 'decisão: participar · estratégica: não');
+  assert.equal(detalheDoEvento({ camada: 'REGRAS', seguiu: true, funilVersao: 1 }), 'camada: regras · seguiu: sim · versão do funil: 1');
+  assert.equal(detalheDoEvento({ marca: 'SEM_TEXTO_EDITAL', itensNoEscopo: '5', prioridade: 'ALTA' }), 'marca: edital sem texto · itens no escopo: 5 · prioridade: alta');
+  assert.equal(detalheDoEvento({ linhas: 12, tetoAConferir: 1, semCorrespondencia: 3 }), 'linhas: 12 · teto a conferir: 1 · sem correspondência: 3');
+  assert.equal(detalheDoEvento(null), '');
 });

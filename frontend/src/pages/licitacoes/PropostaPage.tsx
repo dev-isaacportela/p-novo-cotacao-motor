@@ -6,14 +6,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { motor, ErroMotor } from '@/lib/motor';
 import { fmtData, fmtInstante, moeda, numero, quantidade } from '@/lib/formato';
 import { percentual, ROTULO_MARCA } from '@/lib/cobertura';
-import { ROTULO_STATUS_LICITACAO, TOM_STATUS_LICITACAO } from '@/lib/licitacao';
-import { avaliarPreco, pendenciasPorItem, ROTULO_AVALIACAO, ROTULO_ORIGEM, ROTULO_RESULTADO, TOM_RESULTADO, tomDaLinha } from '@/lib/licitacaoProposta';
+import { nomeModalidade, nomeProprio, ROTULO_STATUS_LICITACAO, TOM_STATUS_LICITACAO } from '@/lib/licitacao';
+import { avaliarPreco, pendenciasPorItem, ROTULO_AVALIACAO, ROTULO_ORIGEM, ROTULO_RESULTADO, rotuloSituacaoLinha, TOM_RESULTADO, tomDaLinha } from '@/lib/licitacaoProposta';
 import { useSessao } from '@/lib/sessao';
 import type { EdicaoLinha, LinhaProposta, Pacote, PropostaLicitacao, Resultado } from '@/lib/tiposLicitacao';
 import {
-  Alert, Badge, Button, CabecalhoFixo, CheckRow, Code, Dash, Definicao, Definicoes, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter,
-  DialogHeader, DialogTitle, EmptyState, Input, LabelledField, PageHeader, Panel, PanelHeader, Pilha, RowMeta, RowTitle, SelectMenu, Selos, Status, Table,
-  Td, TextLink, Textarea, Th, Tr,
+  Alert, Badge, Button, CabecalhoFixo, CheckRow, Code, Dash, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter,
+  DialogHeader, DialogTitle, EmptyState, Fato, Fatos, Input, LabelledField, Lista, PageHeader, Panel, PanelHeader, Paragrafo, Pilha, Realce, RowMeta, RowTitle,
+  SelectMenu, Selos, Status, Table, Td, TextLink, Textarea, Th, Tr,
 } from '@/components/page';
 
 type Aviso = { tone: 'error' | 'warn' | 'success'; texto: string };
@@ -104,12 +104,14 @@ export default function PropostaPage() {
     return (
       <>
         <PageHeader module="Licitações" title="Proposta" actions={<Button onClick={() => navigate(`/licitacoes/${id}`)}>Voltar à análise</Button>} />
-        {aviso ? <Alert tone={aviso.tone} className="mb-4">{aviso.texto}</Alert> : null}
-        <Panel>
-          <EmptyState title={montando ? 'Montando a proposta…' : 'Proposta ainda não montada'}
-            hint={montando ? 'O motor casa cada item do edital com o portfólio e calcula preço, teto e mínimo. A tela atualiza sozinha.' : 'A licitação precisa estar pronta para proposta (análise concluída).'}
-            action={montando ? null : <Button variant="primary" onClick={montar} disabled={ocupado}>Montar proposta</Button>} />
-        </Panel>
+        <Pilha>
+          {aviso ? <Alert tone={aviso.tone}>{aviso.texto}</Alert> : null}
+          <Panel>
+            <EmptyState title={montando ? 'Montando a proposta…' : 'Proposta ainda não montada'}
+              hint={montando ? 'O motor casa cada item do edital com o portfólio e calcula preço, teto e mínimo. A tela atualiza sozinha.' : 'A licitação precisa estar pronta para proposta (análise concluída).'}
+              action={montando ? null : <Button variant="primary" onClick={montar} disabled={ocupado}>Montar proposta</Button>} />
+          </Panel>
+        </Pilha>
       </>
     );
   }
@@ -117,7 +119,7 @@ export default function PropostaPage() {
     return (
       <>
         <PageHeader module="Licitações" title="Proposta" />
-        {aviso ? <Alert tone={aviso.tone}>{aviso.texto}</Alert> : <p className="text-[13px] text-ink-secondary">Carregando...</p>}
+        {aviso ? <Alert tone={aviso.tone}>{aviso.texto}</Alert> : <Paragrafo>Carregando a proposta…</Paragrafo>}
       </>
     );
   }
@@ -131,26 +133,27 @@ export default function PropostaPage() {
 
   return (
     <>
-      <PageHeader module="Licitações" title={`Proposta · ${p.numero ?? p.oportunidadeId} · ${p.orgao ?? ''}`}
-        description={<>{p.modalidade?.toLowerCase()} · {p.uf} · sessão {fmtInstante(p.sessaoEm) || '—'}</>}
+      <PageHeader module="Licitações" title={`Proposta · ${nomeModalidade(p.modalidade)} ${p.numero ?? p.oportunidadeId}`}
+        description={[nomeProprio(p.orgao), p.uf, p.sessaoEm ? `sessão ${fmtInstante(p.sessaoEm)}` : null].filter(Boolean).join(' · ')}
         actions={<Button onClick={() => navigate(`/licitacoes/${id}`)}>Voltar à análise</Button>} />
-      {aviso ? <Alert tone={aviso.tone} className="mb-4">{aviso.texto}</Alert> : null}
 
       <CabecalhoFixo>
-        <Definicoes>
-          <Definicao rotulo="Situação"><Status tone={TOM_STATUS_LICITACAO[p.status] ?? 'off'}>{ROTULO_STATUS_LICITACAO[p.status] ?? p.status}</Status></Definicao>
-          <Definicao rotulo="Total ofertado">{total ? moeda(total) : null}</Definicao>
-          <Definicao rotulo="Aprovação">{p.aprovadoPor ? `${p.aprovadoPor} · ${fmtInstante(p.aprovadoEm)}` : null}</Definicao>
-          <Definicao rotulo="Envio">{p.enviadoPor ? `${p.enviadoPor} · ${fmtInstante(p.enviadoEm)} · protocolo ${p.protocolo}` : null}</Definicao>
-          <Definicao rotulo="Pacote">{p.pacoteVersao ? `versão de ${fmtInstante(p.pacoteVersao)}` : null}</Definicao>
-          <Definicao rotulo="Exceção de piso">{p.excecaoPisoPor ? `${p.excecaoPisoPor} · ${fmtInstante(p.excecaoPisoEm)} · ${p.excecaoPisoJustificativa}` : null}</Definicao>
-        </Definicoes>
         <Pilha>
+          {aviso ? <Alert tone={aviso.tone}>{aviso.texto}</Alert> : null}
+          <Fatos>
+            <Fato rotulo="Situação"><Status tone={TOM_STATUS_LICITACAO[p.status] ?? 'off'}>{ROTULO_STATUS_LICITACAO[p.status] ?? p.status}</Status></Fato>
+            <Fato rotulo="Total ofertado">{total ? moeda(total) : null}</Fato>
+            <Fato rotulo="Aprovação" detalhe={p.aprovadoPor ? fmtInstante(p.aprovadoEm) : null}>{p.aprovadoPor}</Fato>
+            <Fato rotulo="Pacote">{p.pacoteVersao ? `versão de ${fmtInstante(p.pacoteVersao)}` : null}</Fato>
+            <Fato rotulo="Envio" detalhe={p.enviadoPor ? `${fmtInstante(p.enviadoEm)} · protocolo ${p.protocolo}` : null}>{p.enviadoPor}</Fato>
+            {p.excecaoPisoPor ? <Fato rotulo="Exceção de piso" detalhe={`${fmtInstante(p.excecaoPisoEm)} · ${p.excecaoPisoJustificativa}`}>{p.excecaoPisoPor}</Fato> : null}
+          </Fatos>
           <Selos>
             {emRevisao ? <Button variant="primary" onClick={() => acao('proposta/aprovar', 'Proposta aprovada e congelada.')} disabled={ocupado || p.pendencias.length > 0}>Aprovar</Button> : null}
             {emRevisao && admin && !p.excecaoPisoPor ? <Button onClick={() => setDialogo('excecao')} disabled={ocupado}>Exceção de piso</Button> : null}
-            {aprovada ? <Button variant="primary" onClick={pacote} disabled={ocupado}>Gerar pacote</Button> : null}
-            {aprovada ? <Button variant="primary" onClick={() => setDialogo('enviada')} disabled={ocupado}>Marcar como enviada</Button> : null}
+            {/* uma ação principal por vez: primeiro o pacote, depois o envio */}
+            {aprovada ? <Button variant={p.pacoteVersao ? 'secondary' : 'primary'} onClick={pacote} disabled={ocupado}>Gerar pacote</Button> : null}
+            {aprovada ? <Button variant={p.pacoteVersao ? 'primary' : 'secondary'} onClick={() => setDialogo('enviada')} disabled={ocupado}>Marcar como enviada</Button> : null}
             {aprovada ? <Button onClick={() => acao('proposta/reabrir', 'Proposta reaberta para revisão.')} disabled={ocupado}>Reabrir</Button> : null}
             {EM_DISPUTA.includes(p.status) ? <Button variant={p.status === 'ENVIADA' ? 'primary' : 'secondary'} onClick={() => setDialogo('resultado')} disabled={ocupado}>Registrar resultado</Button> : null}
             {p.status === 'GANHA' ? <Button onClick={() => navigate(`/licitacoes/atas?oportunidade=${p.oportunidadeId}`)}>Registrar ata</Button> : null}
@@ -158,10 +161,11 @@ export default function PropostaPage() {
         </Pilha>
       </CabecalhoFixo>
 
+      <Pilha>
       {p.pendencias.length ? (
-        <Alert tone="warn" className="mb-4">
-          <span className="font-semibold">Falta para aprovar ({p.pendencias.length}):</span>
-          <ul className="mt-1 list-disc pl-5">{p.pendencias.map((x) => <li key={x}>{x}</li>)}</ul>
+        <Alert tone="warn">
+          <strong>Falta para aprovar ({p.pendencias.length}):</strong>
+          <Lista>{p.pendencias.map((x) => <li key={x}>{x}</li>)}</Lista>
         </Alert>
       ) : null}
 
@@ -181,19 +185,19 @@ export default function PropostaPage() {
                   <Td>
                     {l.declinado ? <Status tone="off">declinado{l.motivoDeclinio ? ` · ${l.motivoDeclinio}` : ''}</Status>
                       : l.codProd ? <><RowTitle><Code>{l.codProd}</Code> {l.marca ?? ''}</RowTitle><RowMeta>{[l.fabricante, l.embalagem, l.registroAnvisa ? `Anvisa ${l.registroAnvisa}` : null].filter(Boolean).join(' · ')}</RowMeta></>
-                      : l.candidatos.length ? <><RowTitle>{l.candidatos.length} candidatos</RowTitle><RowMeta>melhor <Code>{l.candidatos[0].codProd}</Code> {l.candidatos[0].nome} · {percentual(l.candidatos[0].coverage)}</RowMeta></>
+                      : l.candidatos.length ? <><RowTitle>{l.candidatos.length} {l.candidatos.length === 1 ? 'candidato' : 'candidatos'}</RowTitle><RowMeta>melhor <Code>{l.candidatos[0].codProd}</Code> {l.candidatos[0].nome} · {percentual(l.candidatos[0].coverage)}</RowMeta></>
                       : <Dash />}
-                    {faltas.length ? <RowMeta><span className="text-attention">{faltas.join(' · ')}</span></RowMeta> : null}
+                    {faltas.length ? <RowMeta><Realce tom="attention">{faltas.join(' · ')}</Realce></RowMeta> : null}
                   </Td>
                   <Td numeric>{quantidade(l.quantidade, l.unidade)}</Td>
                   <Td numeric>
                     {l.preco != null ? moeda(l.preco) : <Dash />}
                     {l.justificativa ? <RowMeta>{l.justificativa}</RowMeta> : null}
-                    {av !== 'OK' && av !== 'SEM_PRECO' ? <RowMeta><span className="text-destructive">{ROTULO_AVALIACAO[av]}</span></RowMeta> : null}
+                    {av !== 'OK' && av !== 'SEM_PRECO' ? <RowMeta><Realce tom="alert">{ROTULO_AVALIACAO[av]}</Realce></RowMeta> : null}
                   </Td>
                   <Td numeric>
                     {l.tetoGoverno != null ? moeda(l.tetoGoverno) : <Dash />}
-                    {l.tetoGoverno != null ? <RowMeta>ICMS {numero(l.tetoAliquota, 1)} % · {fmtData(l.tetoData)}</RowMeta> : null}
+                    {l.tetoGoverno != null ? <RowMeta>ICMS {numero(l.tetoAliquota, 1)}{'\u00a0'}% · {fmtData(l.tetoData)}</RowMeta> : null}
                     {l.justificativaTeto ? <RowMeta>{l.justificativaTeto}</RowMeta> : null}
                   </Td>
                   <Td numeric>
@@ -203,7 +207,7 @@ export default function PropostaPage() {
                   <Td>
                     <Pilha>
                       {l.resultado ? <Status tone={TOM_RESULTADO[l.resultado]}>{ROTULO_RESULTADO[l.resultado]}{l.precoVencedor != null ? ` · ${moeda(l.precoVencedor)}` : ''}{l.resultadoOrigem ? ` (${ROTULO_ORIGEM[l.resultadoOrigem]})` : ''}</Status>
-                        : <Status tone={tomDaLinha(l.marcas, l.declinado)}>{l.declinado ? 'declinado' : l.situacao.toLowerCase().replace(/_/g, ' ')}</Status>}
+                        : <Status tone={tomDaLinha(l.marcas, l.declinado)}>{l.declinado ? 'declinado' : rotuloSituacaoLinha(l.situacao)}</Status>}
                       <Selos>{l.marcas.filter((m) => m !== 'TETO_APLICADO' || l.tetoGoverno != null).map((m) => <Badge key={m} tone={m === 'INVIAVEL' ? 'alert' : 'attention'}>{ROTULO_MARCA[m] ?? m}</Badge>)}</Selos>
                     </Pilha>
                   </Td>
@@ -214,6 +218,7 @@ export default function PropostaPage() {
           </tbody>
         </Table>
       </Panel>
+      </Pilha>
 
       {editando ? <DialogoLinha linha={editando} erro={erroDialogo} onFechar={() => { setEditando(null); setAviso(null); }} onSalvar={salvarLinha} ocupado={ocupado} /> : null}
       {dialogo === 'excecao' ? <DialogoTexto erro={erroDialogo} titulo="Exceção de piso" descricao="Vale para a proposta inteira: o mínimo pode ficar abaixo do piso cadastrado (RN-006). Fica no histórico com o seu nome." rotulo="Justificativa" onFechar={() => setDialogo(null)} onConfirmar={(t) => acao('proposta/excecao-piso', 'Exceção registrada.', { justificativa: t })} ocupado={ocupado} /> : null}
@@ -265,7 +270,7 @@ function DialogoLinha({ linha, erro, onFechar, onSalvar, ocupado }: { linha: Lin
                     </tbody>
                   </Table>
                 ) : null}
-                <LabelledField label="Preço final" hint={<>sugerido {linha.precoSugerido != null ? moeda(linha.precoSugerido) : '—'}{linha.tetoGoverno != null ? ` · teto ${moeda(linha.tetoGoverno)}` : ''}{linha.valorMinimo != null ? ` · mínimo ${moeda(linha.valorMinimo)}` : ''}{av !== 'OK' && av !== 'SEM_PRECO' ? <span className="text-destructive"> · {ROTULO_AVALIACAO[av]}</span> : null}</>}>
+                <LabelledField label="Preço final" hint={<>sugerido {linha.precoSugerido != null ? moeda(linha.precoSugerido) : '—'}{linha.tetoGoverno != null ? ` · teto ${moeda(linha.tetoGoverno)}` : ''}{linha.valorMinimo != null ? ` · mínimo ${moeda(linha.valorMinimo)}` : ''}{av !== 'OK' && av !== 'SEM_PRECO' ? <Realce tom="alert"> · {ROTULO_AVALIACAO[av]}</Realce> : null}</>}>
                   <Input value={preco} onChange={(e) => setPreco(e.target.value)} inputMode="decimal" />
                 </LabelledField>
                 <LabelledField label="Justificativa do preço" hint="Obrigatória quando o preço final difere do sugerido, ou quando não há sugerido (RN-008).">
@@ -306,10 +311,12 @@ function DialogoTexto({ titulo, descricao, rotulo, erro, linhas = 3, onFechar, o
       <DialogContent>
         <DialogHeader><DialogTitle>{titulo}</DialogTitle><DialogDescription>{descricao}</DialogDescription></DialogHeader>
         <DialogBody>
-          {erro ? <Alert tone="error" className="mb-3">{erro}</Alert> : null}
-          <LabelledField label={rotulo} obrigatorio>
-            {linhas === 1 ? <Input value={texto} onChange={(e) => setTexto(e.target.value)} /> : <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={linhas} />}
-          </LabelledField>
+          <Pilha>
+            {erro ? <Alert tone="error">{erro}</Alert> : null}
+            <LabelledField label={rotulo} obrigatorio>
+              {linhas === 1 ? <Input value={texto} onChange={(e) => setTexto(e.target.value)} /> : <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={linhas} />}
+            </LabelledField>
+          </Pilha>
         </DialogBody>
         <DialogFooter>
           <Button onClick={onFechar}>Cancelar</Button>
@@ -328,10 +335,11 @@ function DialogoResultado({ linhas, erro, onFechar, onConfirmar, ocupado }: { li
   const lista = ofertadas.filter((l) => res[l.itemId]?.resultado).map((l) => ({ itemId: l.itemId, resultado: res[l.itemId].resultado as Resultado, precoVencedor: res[l.itemId].preco.trim() ? Number(res[l.itemId].preco.replace(',', '.')) : null }));
   return (
     <Dialog open onOpenChange={(a) => !a && onFechar()}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent largura="larga">
         <DialogHeader><DialogTitle>Resultado por item</DialogTitle><DialogDescription>O registro manual prevalece sobre o que o portal publicar (RN-009). Algum item vencido ⇒ licitação ganha.</DialogDescription></DialogHeader>
         <DialogBody>
-          {erro ? <Alert tone="error" className="mb-3">{erro}</Alert> : null}
+          <Pilha>
+          {erro ? <Alert tone="error">{erro}</Alert> : null}
           <Table>
             <thead><tr><Th>Item</Th><Th numeric>Ofertado</Th><Th>Resultado</Th><Th numeric>Preço vencedor</Th></tr></thead>
             <tbody>
@@ -345,6 +353,7 @@ function DialogoResultado({ linhas, erro, onFechar, onConfirmar, ocupado }: { li
               ))}
             </tbody>
           </Table>
+          </Pilha>
         </DialogBody>
         <DialogFooter>
           <Button onClick={onFechar}>Cancelar</Button>
