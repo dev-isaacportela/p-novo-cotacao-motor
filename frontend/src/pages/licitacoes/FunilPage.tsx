@@ -2,10 +2,12 @@
 // comparação com a vigente (obrigatória antes de ativar, RN-006) e teste de base suja.
 import { useCallback, useEffect, useState } from 'react';
 import { motor, ErroMotor } from '@/lib/motor';
-import { fmtInstante, moeda } from '@/lib/formato';
+import { fmtInstante } from '@/lib/formato';
+import { aderencia, nomeProprio, ROTULO_PRIORIDADE } from '@/lib/licitacao';
 import type { Comparacao, FunilConfig, FunilVersaoDetalhe, FunilVersaoResumo } from '@/lib/tiposLicitacao';
 import {
-  Alert, Badge, Button, CheckRow, Code, Dash, EmptyState, Input, LabelledField, PageHeader, Panel, PanelHeader, Pilha, Selos, Status, Table, Td, TextLink, Textarea, Th, Tr,
+  Alert, Badge, Button, CheckRow, ComIndice, Dash, EmptyState, Faixa, Fato, Fatos, GradeCampos, Input, LabelledField, LinhaAbre, Nota, PageHeader, Panel, PanelHeader,
+  Pilha, Resumido, RowMeta, Selos, Status, Table, Td, TextLink, Textarea, Th, Tr,
 } from '@/components/page';
 
 const VAZIA: FunilConfig = { portfolio: [], palavrasAdicionais: [], exclusoes: [], cnaes: [], ufs: [], raioKm: null, valorMinimo: null, modalidades: ['PREGAO', 'DISPENSA', 'CONCORRENCIA', 'REGISTRO_PRECO'], frequencia: 'PT2H', capacidadeSemanal: 20, periodoComparacaoDias: 30 };
@@ -50,30 +52,40 @@ export default function FunilPage() {
     } catch (e) { avisar('error', mensagem(e, 'Falha ao criar o rascunho.')); }
   }
 
+  const editandoRascunho = detalhe?.resumo.versao === selecionada && detalhe?.resumo.estado === 'RASCUNHO';
+
   return (
     <>
       <PageHeader module="Licitações" title="Funil" description="Versões da configuração: rascunho, comparação com a vigente e ativação. Só uma versão fica ativa."
-        actions={<Button variant="primary" onClick={novaVersao}>Nova versão</Button>} />
-      {aviso ? <Alert tone={aviso.tone} className="mb-4">{aviso.texto}</Alert> : null}
-      <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
-        <Panel>
-          <PanelHeader title="Versões" />
-          {versoes && versoes.versoes.length === 0 ? <EmptyState title="Nenhuma versão" hint="Crie a primeira: ela pode ser ativada sem comparação." /> : (
-            <Table>
-              <tbody>
-                {(versoes?.versoes ?? []).map((v) => (
-                  <Tr key={v.versao} onClick={() => setSelecionada(v.versao)} className={`cursor-pointer ${v.versao === selecionada ? 'bg-accent' : ''}`}>
-                    <Td><Code>v{v.versao}</Code><span className="block text-[12px] text-ink-secondary">{fmtInstante(v.criadoEm)}</span></Td>
-                    <Td><Status tone={TOM_ESTADO[v.estado]}>{v.estado.toLowerCase()}</Status></Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </Panel>
-        {detalhe && detalhe.resumo.versao === selecionada ? <Versao key={detalhe.resumo.versao} d={detalhe} ativa={versoes?.ativa ?? null} avisar={avisar} onMudou={() => { carregarVersoes(); carregarDetalhe(); }} /> : <Panel><EmptyState title="Escolha uma versão" /></Panel>}
-      </div>
-      <BaseSuja avisar={avisar} />
+        // uma ação principal por tela: com um rascunho aberto ela é "Salvar rascunho", lá no painel da versão
+        actions={<Button variant={editandoRascunho ? 'secondary' : 'primary'} onClick={novaVersao}>Nova versão</Button>} />
+      <Pilha>
+        {aviso ? <Alert tone={aviso.tone}>{aviso.texto}</Alert> : null}
+        <ComIndice indice={
+          <Panel>
+            <PanelHeader title="Versões" />
+            {versoes && versoes.versoes.length === 0 ? <EmptyState title="Nenhuma versão" hint="Crie a primeira: ela pode ser ativada sem comparação." /> : (
+              <Table>
+                <thead><tr><Th>Versão</Th><Th>Estado</Th></tr></thead>
+                <tbody>
+                  {(versoes?.versoes ?? []).map((v) => (
+                    <LinhaAbre key={v.versao} onAbrir={() => setSelecionada(v.versao)} selecionada={v.versao === selecionada}>
+                      <Td>
+                        <TextLink aria-current={v.versao === selecionada ? 'true' : undefined} onClick={(e) => { e.stopPropagation(); setSelecionada(v.versao); }}>v{v.versao}</TextLink>
+                        <RowMeta>{fmtInstante(v.criadoEm)}</RowMeta>
+                      </Td>
+                      <Td><Status tone={TOM_ESTADO[v.estado]}>{v.estado.toLowerCase()}</Status></Td>
+                    </LinhaAbre>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Panel>
+        }>
+          {detalhe && detalhe.resumo.versao === selecionada ? <Versao key={detalhe.resumo.versao} d={detalhe} ativa={versoes?.ativa ?? null} avisar={avisar} onMudou={() => { carregarVersoes(); carregarDetalhe(); }} /> : <Panel><EmptyState title="Escolha uma versão" /></Panel>}
+        </ComIndice>
+        <BaseSuja avisar={avisar} />
+      </Pilha>
     </>
   );
 }
@@ -106,6 +118,7 @@ function Versao({ d, ativa, avisar, onMudou }: { d: FunilVersaoDetalhe; ativa: n
     try { await fn(); avisar('success', sucesso); onMudou(); } catch (e) { avisar('error', mensagem(e, falha)); } finally { setOcupado(false); }
   }
   const v = d.resumo.versao;
+  const faltaComparar = ativa != null && !d.resumo.comparada;
   const salvar = () => rodar(() => motor('PATCH', `funil/versoes/${v}`, { corpo: config() }), 'Rascunho salvo.', 'Falha ao salvar.');
   const publicar = () => rodar(() => motor('POST', `funil/versoes/${v}/publicar`), 'Palavras geradas a partir do portfólio.', 'Falha ao publicar.');
   const comparar = () => rodar(() => motor('POST', `funil/versoes/${v}/comparar`, { consulta: { periodo } }), 'Comparação feita com a versão vigente.', 'Falha ao comparar.');
@@ -113,13 +126,18 @@ function Versao({ d, ativa, avisar, onMudou }: { d: FunilVersaoDetalhe; ativa: n
 
   return (
     <Pilha>
-      <Panel className="p-4">
-        <Selos>
-          <Code>v{v}</Code>
-          <Status tone={TOM_ESTADO[d.resumo.estado]}>{d.resumo.estado.toLowerCase()}</Status>
-          <span className="text-[12px] text-ink-secondary">dono {d.resumo.dono ?? '—'} · autor {d.resumo.autor}{d.resumo.ativadoEm ? ` · ativa desde ${fmtInstante(d.resumo.ativadoEm)}` : ''}</span>
-        </Selos>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <Panel>
+        <Faixa>
+          <Fatos>
+            <Fato rotulo="Versão">v{v}</Fato>
+            <Fato rotulo="Estado"><Status tone={TOM_ESTADO[d.resumo.estado]}>{d.resumo.estado.toLowerCase()}</Status></Fato>
+            <Fato rotulo="Dono">{d.resumo.dono}</Fato>
+            <Fato rotulo="Autor">{d.resumo.autor}</Fato>
+            {d.resumo.ativadoEm ? <Fato rotulo="Ativa desde">{fmtInstante(d.resumo.ativadoEm)}</Fato> : null}
+          </Fatos>
+        </Faixa>
+        <Faixa>
+        <GradeCampos>
           <LabelledField label="Portfólio (códigos de produto)" hint="Um por linha; as palavras saem do nome e da categoria no Busca360."><Textarea value={portfolio} onChange={(e) => setPortfolio(e.target.value)} rows={3} disabled={!rascunho} /></LabelledField>
           <LabelledField label="Palavras adicionais"><Textarea value={palavras} onChange={(e) => setPalavras(e.target.value)} rows={3} disabled={!rascunho} /></LabelledField>
           <LabelledField label="Exclusões (termos)"><Textarea value={exclusoes} onChange={(e) => setExclusoes(e.target.value)} rows={2} disabled={!rascunho} /></LabelledField>
@@ -130,25 +148,25 @@ function Versao({ d, ativa, avisar, onMudou }: { d: FunilVersaoDetalhe; ativa: n
           <LabelledField label="Valor mínimo (R$)" hint="Abaixo disso descarta, salvo estratégica."><Input value={valorMinimo} onChange={(e) => setValorMinimo(e.target.value)} disabled={!rascunho} inputMode="decimal" /></LabelledField>
           <LabelledField label="Capacidade semanal de análise" hint="Acima disso, prioridade baixa espera (RF-016)."><Input value={capacidade} onChange={(e) => setCapacidade(e.target.value)} disabled={!rascunho} inputMode="numeric" /></LabelledField>
           <LabelledField label="Período da comparação (dias)"><Input value={periodo} onChange={(e) => setPeriodo(e.target.value)} inputMode="numeric" /></LabelledField>
-        </div>
-        <Selos>
-          {rascunho ? <Button variant="primary" onClick={salvar} disabled={ocupado}>Salvar rascunho</Button> : null}
-          {rascunho ? <Button onClick={publicar} disabled={ocupado}>Gerar palavras</Button> : null}
-          {rascunho ? <Button onClick={comparar} disabled={ocupado || ativa == null}>Comparar com a vigente</Button> : null}
-          {rascunho ? (
-            <span title={ativa != null && !d.resumo.comparada ? 'Compare antes de ativar (RN-006).' : undefined}>
-              <Button variant="primary" onClick={ativar} disabled={ocupado || (ativa != null && !d.resumo.comparada)}>Ativar</Button>
-            </span>
-          ) : null}
-        </Selos>
+        </GradeCampos>
+        {rascunho ? (
+          <Selos>
+            <Button variant="primary" onClick={salvar} disabled={ocupado}>Salvar rascunho</Button>
+            <Button onClick={publicar} disabled={ocupado}>Gerar palavras</Button>
+            <Button onClick={comparar} disabled={ocupado || ativa == null}>Comparar com a vigente</Button>
+            <Button onClick={ativar} disabled={ocupado || faltaComparar}>Ativar</Button>
+          </Selos>
+        ) : null}
+        {rascunho && faltaComparar ? <RowMeta>Para ativar, compare antes com a versão vigente (RN-006).</RowMeta> : null}
+        </Faixa>
       </Panel>
 
       <Panel>
         <PanelHeader title={`Palavras-chave (${d.palavras.length})`} hint="Materializadas ao gerar; a versão ativa usa exatamente estas." />
         {d.palavras.length === 0 ? <EmptyState title="Sem palavras ainda" hint="Gere a partir do portfólio e das adicionais." /> : (
-          <div className="flex flex-wrap gap-1.5 p-4">
-            {d.palavras.map((p) => <Badge key={p.termo} tone={p.origem === 'PORTFOLIO' ? 'accent' : 'neutral'}>{p.termo}</Badge>)}
-          </div>
+          <Faixa>
+            <Selos>{d.palavras.map((p) => <Badge key={p.termo} tone={p.origem === 'PORTFOLIO' ? 'accent' : 'neutral'}>{p.termo}</Badge>)}</Selos>
+          </Faixa>
         )}
       </Panel>
 
@@ -177,12 +195,12 @@ function ComparacaoPainel({ c, versao }: { c: Comparacao; versao: number }) {
             <thead><tr><Th>Licitação</Th><Th>Objeto</Th><Th>Vigente</Th><Th>Nova</Th></tr></thead>
             <tbody>
               {c.mudamDeLado.map((m) => (
-                <Tr key={m.id}><Td>{m.numero} · {m.orgao}</Td><Td><span className="line-clamp-2 max-w-md">{m.objeto}</span></Td><Td>{m.vigente}</Td><Td>{m.nova}</Td></Tr>
+                <Tr key={m.id}><Td>{m.numero}<RowMeta>{nomeProprio(m.orgao)}</RowMeta></Td><Td><Resumido>{m.objeto ?? ''}</Resumido></Td><Td>{m.vigente}</Td><Td>{m.nova}</Td></Tr>
               ))}
             </tbody>
           </Table>
         </>
-      ) : <p className="px-4 py-3 text-[13px] text-ink-secondary">Nenhuma licitação muda de lado.</p>}
+      ) : <Nota>Nenhuma licitação muda de lado.</Nota>}
     </Panel>
   );
 }
@@ -202,28 +220,33 @@ function BaseSuja({ avisar }: { avisar: Avisar }) {
   }
 
   return (
-    <Panel className="mt-4">
+    <Panel>
       <PanelHeader title="Teste de base suja" hint="Reprocessa a janela sem as exclusões (e com termos extras) e lista o que a IA marcaria como alta ou média prioridade. Nada é gravado (RF-015)." />
-      <div className="grid gap-3 p-4 sm:grid-cols-[8rem_1fr_1fr_auto] sm:items-end">
-        <LabelledField label="Janela (dias)"><Input value={janela} onChange={(e) => setJanela(e.target.value)} inputMode="numeric" /></LabelledField>
-        <LabelledField label="Termos extras"><Input value={termos} onChange={(e) => setTermos(e.target.value)} placeholder="espessante, módulo" /></LabelledField>
-        <CheckRow marcado={semExclusoes} onToggle={() => setSemExclusoes((v) => !v)}>Desligar exclusões</CheckRow>
-        <Button onClick={rodar} disabled={ocupado}>Rodar</Button>
-      </div>
+      <Faixa>
+        <GradeCampos colunas={3}>
+          <LabelledField label="Janela (dias)"><Input value={janela} onChange={(e) => setJanela(e.target.value)} inputMode="numeric" /></LabelledField>
+          <LabelledField label="Termos extras" hint="Separados por vírgula."><Input value={termos} onChange={(e) => setTermos(e.target.value)} placeholder="espessante, módulo" /></LabelledField>
+          <CheckRow marcado={semExclusoes} onToggle={() => setSemExclusoes((v) => !v)} hint="Reprocessa como se a lista de exclusões estivesse vazia.">Desligar exclusões</CheckRow>
+        </GradeCampos>
+        <Selos><Button onClick={rodar} disabled={ocupado}>Rodar</Button></Selos>
+      </Faixa>
       {resultado ? (
         resultado.length === 0 ? <EmptyState title="Nada escapou" hint="O funil vigente não deixou passar oportunidade relevante na janela." /> : (
           <Table>
-            <thead><tr><Th>Licitação</Th><Th>Objeto</Th><Th numeric>Valor</Th><Th>Prioridade</Th><Th>Motivo do descarte</Th></tr></thead>
+            <thead><tr><Th>Licitação</Th><Th>Objeto</Th><Th>Prioridade</Th><Th>Motivo do descarte</Th></tr></thead>
             <tbody>
-              {resultado.map((r, i) => (
-                <Tr key={i}>
-                  <Td>{String(r.numero ?? r.id ?? '')} · {String(r.orgao ?? '')}</Td>
-                  <Td><span className="line-clamp-2 max-w-md">{String(r.objeto ?? '')}</span></Td>
-                  <Td numeric>{r.valorEstimado != null ? moeda(Number(r.valorEstimado)) : <Dash />}</Td>
-                  <Td>{String(r.prioridade ?? '').toLowerCase()}{r.aderencia != null ? ` · ${String(r.aderencia)} %` : ''}</Td>
-                  <Td>{r.motivo ? String(r.motivo) : <TextLink onClick={() => avisar('success', JSON.stringify(r))}>detalhes</TextLink>}</Td>
-                </Tr>
-              ))}
+              {resultado.map((r, i) => {
+                const prioridade = String(r.prioridade ?? '');
+                return (
+                  <Tr key={i}>
+                    <Td>{String(r.numero ?? r.id ?? '')}<RowMeta>{nomeProprio(r.orgao == null ? '' : String(r.orgao))}</RowMeta></Td>
+                    <Td><Resumido>{String(r.objeto ?? '')}</Resumido>{r.resumo ? <RowMeta>{String(r.resumo)}</RowMeta> : null}</Td>
+                    <Td>{ROTULO_PRIORIDADE[prioridade] ?? (prioridade.toLowerCase() || <Dash />)}{r.aderencia != null ? <RowMeta>aderência {aderencia(r.aderencia as number | string)}</RowMeta> : null}</Td>
+                    {/* o motor manda o motivo do descarte na regra normal em `motivoNormal` (BaseSuja.rodar) */}
+                    <Td>{r.motivoNormal ? String(r.motivoNormal) : <Dash />}</Td>
+                  </Tr>
+                );
+              })}
             </tbody>
           </Table>
         )

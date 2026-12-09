@@ -6,11 +6,21 @@ export const ROTULO_RESULTADO: Record<string, string> = { VENCEDOR: 'Vencedor', 
 export const TOM_RESULTADO: Record<string, Tom> = { VENCEDOR: 'live', PERDEU: 'off', DESCLASSIFICADO: 'alert' };
 export const ROTULO_ORIGEM: Record<string, string> = { FONTE: 'portal', PESSOA: 'manual' };
 
-/** Saldo sobre o registrado ⇒ "70 %"; vazio sem registrado. */
+const SITUACAO_LINHA: Record<string, string> = {
+  ANALISANDO: 'analisando', SUGERIDO: 'sugerido', CANDIDATOS: 'candidatos', SEM_CORRESPONDENCIA: 'sem correspondência', CONFIRMADO: 'confirmado', DECLINADO: 'declinado',
+};
+
+/** Situação do item como o motor manda (SEM_CORRESPONDENCIA) ⇒ rótulo com acento; desconhecida cai em minúsculas sem sublinhado. */
+export function rotuloSituacaoLinha(situacao: string | null | undefined): string {
+  if (!situacao) return '';
+  return SITUACAO_LINHA[situacao] ?? situacao.toLowerCase().replace(/_/g, ' ');
+}
+
+/** Saldo sobre o registrado ⇒ "70 %" (espaço que não quebra); vazio sem registrado. */
 export function percentualSaldo(saldo: number | string | null | undefined, registrada: number | string | null | undefined): string {
   const s = Number(saldo), r = Number(registrada);
   if (registrada == null || !Number.isFinite(r) || r <= 0 || !Number.isFinite(s)) return '';
-  return `${Math.round((s / r) * 100)} %`;
+  return `${Math.round((s / r) * 100)}\u00a0%`;
 }
 
 export type AvaliacaoPreco = 'OK' | 'ABAIXO_DO_MINIMO' | 'ACIMA_DO_TETO' | 'SEM_PRECO';

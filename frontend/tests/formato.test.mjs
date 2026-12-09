@@ -34,8 +34,8 @@ test('hojeIso tem o formato aaaa-mm-dd', () => {
 
 test('T-051: quantidade na unidade do comprador, sem zeros à direita', async () => {
   const { quantidade, numero, fmtInstante } = await import('../src/lib/formato.ts');
-  assert.equal(quantidade('10.0000', 'UN'), '10 UN');
-  assert.equal(quantidade(12.5, 'LT'), '12,5 LT');
+  assert.equal(quantidade('10.0000', 'UN'), '10\u00a0UN', 'a unidade não se separa do número');
+  assert.equal(quantidade(12.5, 'LT'), '12,5\u00a0LT');
   assert.equal(quantidade(3), '3');
   assert.equal(quantidade(null, 'UN'), '');
   assert.equal(numero('0.6017', 4), '0,6017');
