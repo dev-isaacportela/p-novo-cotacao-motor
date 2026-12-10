@@ -120,7 +120,9 @@ export interface EventoCalendario {
 export interface LicitacaoDetalhe {
   cabecalho: LicitacaoResumo;
   /** `valorTotalEstimado` vem '' quando o portal não informa. */
-  itens: { id: number; numero: string; descricao: string; unidade: string; quantidade: string; valorTotalEstimado: string; orcamentoSigiloso: boolean; noEscopo: boolean }[];
+  /** Spec 009: `bu` pelo produto casado, pela estimativa da pré-leitura ou A_DEFINIR (`buOrigem`). */
+  itens: { id: number; numero: string; descricao: string; unidade: string; quantidade: string; valorTotalEstimado: string; orcamentoSigiloso: boolean; noEscopo: boolean;
+    bu?: string; buOrigem?: 'PRODUTO' | 'ESTIMADA' | 'A_DEFINIR'; marcas?: string[] }[];
   preLeitura: PreLeitura | null;
   decisaoPor: string | null;
   decisaoEm: string | null;
@@ -136,6 +138,12 @@ export interface LicitacaoDetalhe {
   /** Soma dos itens ligados a produto, sem os declinados (RF-020). */
   valorCasado: number | null;
   valorCasadoParcial: boolean;
+  /** Spec 009 RF-010: ficha no padrão do card "Editais captados" do Pipefy; `faltando` traz os rótulos do que o edital não deu. */
+  ficha?: { campos: Record<string, unknown>; faltando: string[] };
+  historicoOrgao?: { ganhos?: number; perdidos?: number; naoParticipou?: number; texto: string };
+  /** Valor no escopo por BU, sem os itens exclusivos ME/EPP; null quando a BU tem item sem valor. */
+  valorPorBu?: Record<string, number | null>;
+  decisoesBu?: { bu: string; participar: boolean; motivo: string | null; texto: string | null; por: string; em: string }[] | null;
 }
 
 export interface Documento {
@@ -161,6 +169,10 @@ export interface FunilConfig {
   frequencia: string | null;
   capacidadeSemanal: number | null;
   periodoComparacaoDias: number | null;
+  /** Spec 009: calibração pelo histórico; campos ausentes não aplicam a regra. */
+  diasUteisProposta?: number | null;
+  ufsPresencial?: string[];
+  [outros: string]: unknown;
 }
 
 export interface FunilVersaoResumo {
@@ -204,6 +216,11 @@ export interface MetricasLicitacoes {
   itensDeAtaComSaldo: number;
   tabelaGovernoReferencia: string | null;
   tabelaGovernoDesatualizada: boolean;
+  /** Spec 009 C-012, C-013. */
+  recusasDetectaveis?: { recusas: number; detectaveis: number; percentual: number | null; porMotivo: Record<string, number>; sugestoes: string[] };
+  naoParticipacaoHumana?: number | null;
+  linhaDeBase?: number | null;
+  aproveitamento?: { mes: string; uf: string; fonte: string; captados: number; descartados_por_regra: number; recusados_por_pessoa: number; disputados: number; ganhos: number }[];
 }
 
 export interface PerdaCaptacao {

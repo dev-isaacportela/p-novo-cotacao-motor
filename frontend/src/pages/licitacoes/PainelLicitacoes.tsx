@@ -57,6 +57,12 @@ export function PainelLicitacoes({ de, ate }: { de: string; ate: string }) {
             </Fato>
             <Fato rotulo="Ganhas no período" detalhe={m ? `${m.resultadoDoPeriodo.PERDIDA ?? 0} perdidas` : null}>{m ? m.resultadoDoPeriodo.GANHA ?? 0 : null}</Fato>
             <Fato rotulo="Atas vigentes" detalhe={m ? `${m.itensDeAtaComSaldo} itens com saldo` : null}>{m ? m.atasVigentes : null}</Fato>
+            <Fato rotulo="Não participação humana" detalhe={m?.linhaDeBase != null ? `linha de base do Pipefy: ${m.linhaDeBase} %; meta abaixo de 25 %` : null}>
+              {m?.naoParticipacaoHumana != null ? `${m.naoParticipacaoHumana} %` : null}
+            </Fato>
+            <Fato rotulo="Recusas que uma regra pegaria" detalhe={m?.recusasDetectaveis?.sugestoes.join(' · ') || null}>
+              {m?.recusasDetectaveis ? `${m.recusasDetectaveis.detectaveis} de ${m.recusasDetectaveis.recusas}` : null}
+            </Fato>
             <Fato rotulo="Tabela de governo" detalhe={m ? (m.tabelaGovernoDesatualizada ? 'desatualizada: carregue a tabela nova nas configurações' : m.tabelaGovernoReferencia ? 'em dia' : 'nenhuma tabela carregada') : null}>
               {m?.tabelaGovernoReferencia ? fmtData(m.tabelaGovernoReferencia) : null}
             </Fato>
@@ -67,6 +73,18 @@ export function PainelLicitacoes({ de, ate }: { de: string; ate: string }) {
         <Tabela titulo="Motivos de descarte por regra" coluna="Motivo" linhas={m?.motivosDeRegra} />
         <Tabela titulo="Situação atual" coluna="Situação" linhas={m ? Object.fromEntries(Object.entries(m.porStatus).map(([k, v]) => [ROTULO_STATUS_LICITACAO[k] ?? ROTULO_CAMADA[k] ?? k, v])) : undefined} />
       </GradeGraficos>
+      {m?.aproveitamento?.length ? (
+        <Panel>
+          <PanelHeader title="Aproveitamento por mês, UF e fonte" hint="Do captado ao ganho, para comparar com o histórico do Pipefy." />
+          <Table>
+            <thead><tr><Th>Mês</Th><Th>UF</Th><Th>Fonte</Th><Th numeric>Captados</Th><Th numeric>Descartados por regra</Th><Th numeric>Recusados por pessoa</Th><Th numeric>Disputados</Th><Th numeric>Ganhos</Th></tr></thead>
+            <tbody>{m.aproveitamento.map((r) => (
+              <Tr key={`${r.mes}-${r.uf}-${r.fonte}`}><Td>{r.mes}</Td><Td>{r.uf}</Td><Td>{r.fonte}</Td><Td numeric>{r.captados}</Td><Td numeric>{r.descartados_por_regra}</Td>
+                <Td numeric>{r.recusados_por_pessoa}</Td><Td numeric>{r.disputados}</Td><Td numeric>{r.ganhos}</Td></Tr>
+            ))}</tbody>
+          </Table>
+        </Panel>
+      ) : null}
     </Pilha>
   );
 }

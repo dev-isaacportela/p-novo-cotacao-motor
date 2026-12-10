@@ -225,3 +225,45 @@ export function detalheDoEvento(depois: Record<string, unknown> | null | undefin
     .map(([k, v]) => `${ROTULO_CAMPO[k] ?? porExtenso(k)}: ${valorDoCampo(v)}`)
     .join(' · ');
 }
+
+// ── Spec 009: ficha do edital, BU e decisão por BU ─────────────────────────
+
+export const ROTULO_BU: Record<string, string> = { NUTRICAO: 'Nutrição', ENFERMAGEM: 'Enfermagem', MEDICAMENTO: 'Medicamento', A_DEFINIR: 'a definir' };
+
+/** Campos da ficha na ordem do card "Editais captados" do Pipefy (spec 009 RF-010). */
+export const ROTULO_FICHA: [string, string][] = [
+  ['plataformaCaptacao', 'Plataforma de captação'], ['portalParticipacao', 'Portal de participação'], ['cadastradoNoPortal', 'Cadastrada no portal'],
+  ['itensMeEpp', 'Itens exclusivos ME/EPP'], ['limiteEsclarecimento', 'Limite para esclarecimento'], ['limiteProposta', 'Limite da proposta'],
+  ['dataDisputa', 'Data da disputa'], ['dotacaoOrcamentaria', 'Dotação orçamentária'], ['prazoEntrega', 'Prazo de entrega'],
+  ['validadeProposta', 'Validade da proposta'], ['duracaoContrato', 'Duração do contrato'],
+];
+
+/** Valor de um campo da ficha para a tela; vazio quando o edital não traz. */
+export function valorDaFicha(chave: string, v: unknown): string {
+  if (v == null || v === '') return '';
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  if (chave === 'duracaoContrato') return `${v} ${Number(v) === 1 ? 'mês' : 'meses'}`;
+  if (chave === 'itensMeEpp') return Number(v) === 0 ? 'nenhum' : `${v} ${Number(v) === 1 ? 'item' : 'itens'}`;
+  const s = String(v);
+  const data = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return data ? `${data[3]}/${data[2]}/${data[1]}` : s;
+}
+
+export interface DecisaoBu { bu: string; participar: boolean | null; motivo: string; texto: string }
+
+/** BUs dos itens no escopo, na ordem em que aparecem; sem item no escopo, as de todos os itens. */
+export function busDosItens(itens: { bu?: string; noEscopo: boolean }[]): string[] {
+  const escopo = itens.filter((i) => i.noEscopo);
+  return [...new Set((escopo.length ? escopo : itens).map((i) => i.bu ?? 'A_DEFINIR'))];
+}
+
+/** RN-006: toda BU decide; recusa pede motivo da lista; "outros" pede descrição. Devolve o erro ou null. */
+export function erroDaDecisaoPorBu(bus: DecisaoBu[]): string | null {
+  for (const d of bus) {
+    const nome = ROTULO_BU[d.bu] ?? d.bu;
+    if (d.participar === null) return `Falta a decisão de ${nome}.`;
+    if (!d.participar && !d.motivo) return `Escolha o motivo de ${nome} não participar.`;
+    if (!d.participar && d.motivo === 'OUTROS' && !d.texto.trim()) return `Descreva o motivo "outros" de ${nome}.`;
+  }
+  return null;
+}

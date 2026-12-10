@@ -52,13 +52,33 @@ export default function FunilPage() {
     } catch (e) { avisar('error', mensagem(e, 'Falha ao criar o rascunho.')); }
   }
 
+  // Spec 009 RF-001, RF-004: importa os cards do Pipefy (só leitura) e propõe a versão calibrada pelas UFs e modalidades que ganham.
+  async function importarHistorico() {
+    try {
+      const r = await motor<{ lidos: number; novos: number; atualizados: number }>('POST', 'admin/historico/importar');
+      avisar('success', `Histórico importado: ${r.lidos} cards lidos, ${r.novos} novos, ${r.atualizados} atualizados.`);
+    } catch (e) { avisar('error', mensagem(e, 'Falha ao importar o histórico.')); }
+  }
+  async function proporDoHistorico() {
+    try {
+      const r = await motor<FunilVersaoResumo>('POST', 'funil/versoes/do-historico');
+      avisar('success', `Rascunho v${r.versao} proposto pelo histórico. Compare com a vigente antes de ativar.`);
+      carregarVersoes();
+      setSelecionada(r.versao);
+    } catch (e) { avisar('error', mensagem(e, 'Falha ao propor a versão; importe o histórico primeiro.')); }
+  }
+
   const editandoRascunho = detalhe?.resumo.versao === selecionada && detalhe?.resumo.estado === 'RASCUNHO';
 
   return (
     <>
       <PageHeader module="Licitações" title="Funil" description="Versões da configuração: rascunho, comparação com a vigente e ativação. Só uma versão fica ativa."
         // uma ação principal por tela: com um rascunho aberto ela é "Salvar rascunho", lá no painel da versão
-        actions={<Button variant={editandoRascunho ? 'secondary' : 'primary'} onClick={novaVersao}>Nova versão</Button>} />
+        actions={<>
+          <Button variant="secondary" onClick={importarHistorico}>Importar histórico do Pipefy</Button>
+          <Button variant="secondary" onClick={proporDoHistorico}>Propor versão pelo histórico</Button>
+          <Button variant={editandoRascunho ? 'secondary' : 'primary'} onClick={novaVersao}>Nova versão</Button>
+        </>} />
       <Pilha>
         {aviso ? <Alert tone={aviso.tone}>{aviso.texto}</Alert> : null}
         <ComIndice indice={
@@ -105,9 +125,13 @@ function Versao({ d, ativa, avisar, onMudou }: { d: FunilVersaoDetalhe; ativa: n
   const [valorMinimo, setValorMinimo] = useState(c.valorMinimo == null ? '' : String(c.valorMinimo));
   const [capacidade, setCapacidade] = useState(c.capacidadeSemanal == null ? '' : String(c.capacidadeSemanal));
   const [periodo, setPeriodo] = useState(String(c.periodoComparacaoDias ?? 30));
+  const [diasUteis, setDiasUteis] = useState(c.diasUteisProposta == null ? '' : String(c.diasUteisProposta));
+  const [ufsPresencial, setUfsPresencial] = useState(virgulas(c.ufsPresencial));
   const [ocupado, setOcupado] = useState(false);
 
+  // `...c` preserva os campos da calibração (spec 009) que o formulário não edita.
   const config = (): FunilConfig => ({
+    ...c, diasUteisProposta: diasUteis ? Number(diasUteis) : null, ufsPresencial: linhas(ufsPresencial).map((u) => u.toUpperCase()),
     portfolio: numeros(portfolio), palavrasAdicionais: linhas(palavras), exclusoes: linhas(exclusoes), cnaes: linhas(cnaes), ufs: linhas(ufs).map((u) => u.toUpperCase()),
     raioKm: raioKm ? Number(raioKm) : null, valorMinimo: valorMinimo ? Number(valorMinimo) : null, modalidades: linhas(modalidades).map((m) => m.toUpperCase()),
     frequencia: c.frequencia, capacidadeSemanal: capacidade ? Number(capacidade) : null, periodoComparacaoDias: periodo ? Number(periodo) : null,
@@ -147,6 +171,8 @@ function Versao({ d, ativa, avisar, onMudou }: { d: FunilVersaoDetalhe; ativa: n
           <LabelledField label="Raio (km)"><Input value={raioKm} onChange={(e) => setRaioKm(e.target.value)} disabled={!rascunho} inputMode="numeric" /></LabelledField>
           <LabelledField label="Valor mínimo (R$)" hint="Abaixo disso descarta, salvo estratégica."><Input value={valorMinimo} onChange={(e) => setValorMinimo(e.target.value)} disabled={!rascunho} inputMode="decimal" /></LabelledField>
           <LabelledField label="Capacidade semanal de análise" hint="Acima disso, prioridade baixa espera (RF-016)."><Input value={capacidade} onChange={(e) => setCapacidade(e.target.value)} disabled={!rascunho} inputMode="numeric" /></LabelledField>
+          <LabelledField label="Prazo mínimo até a proposta (dias úteis)" hint="Vazio não aplica a regra (spec 009)."><Input value={diasUteis} onChange={(e) => setDiasUteis(e.target.value)} disabled={!rascunho} inputMode="numeric" /></LabelledField>
+          <LabelledField label="UFs onde vai a pregão presencial" hint="Fora delas, presencial é descartado."><Input value={ufsPresencial} onChange={(e) => setUfsPresencial(e.target.value)} disabled={!rascunho} placeholder="GO, DF" /></LabelledField>
           <LabelledField label="Período da comparação (dias)"><Input value={periodo} onChange={(e) => setPeriodo(e.target.value)} inputMode="numeric" /></LabelledField>
         </GradeCampos>
         {rascunho ? (

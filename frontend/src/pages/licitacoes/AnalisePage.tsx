@@ -8,7 +8,7 @@ import { fmtData, fmtInstante, moeda, numero } from '@/lib/formato';
 import { ROTULO_MARCA } from '@/lib/cobertura';
 import {
   aderencia, detalheDoEvento, diasAte, nomeModalidade, nomeProprio, paginasDoTexto, porteDaPreLeitura, proximoPasso, ROTULO_ESTADO_PONTO, ROTULO_EVENTO,
-  ROTULO_EXIGENCIA, ROTULO_PRIORIDADE, ROTULO_STATUS_LICITACAO, tituloDoEvento, TOM_ESTADO_PONTO, TOM_EXIGENCIA, TOM_STATUS_LICITACAO, tomDaPrioridade, valorDoItem, valorNoEscopo,
+  ROTULO_BU, ROTULO_EXIGENCIA, ROTULO_FICHA, ROTULO_PRIORIDADE, ROTULO_STATUS_LICITACAO, tituloDoEvento, TOM_ESTADO_PONTO, TOM_EXIGENCIA, TOM_STATUS_LICITACAO, tomDaPrioridade, valorDaFicha, valorDoItem, valorNoEscopo,
   type Aba,
 } from '@/lib/licitacao';
 import type { Achado, Documento, Exigencia, LicitacaoDetalhe, PontoEstrategia } from '@/lib/tiposLicitacao';
@@ -154,6 +154,31 @@ export default function AnalisePage() {
   );
 }
 
+// ── Ficha do edital (spec 009 RF-010) ───────────────────────────────────
+
+function FichaEdital({ d }: { d: LicitacaoDetalhe }) {
+  const f = d.ficha!;
+  const porBu = Object.entries(d.valorPorBu ?? {});
+  const decisoes = d.decisoesBu ?? [];
+  return (
+    <Cartao>
+      <Pilha>
+        <Fatos>
+          {ROTULO_FICHA.map(([chave, rotulo]) => <Fato key={chave} rotulo={rotulo}>{valorDaFicha(chave, f.campos[chave]) || <Dash />}</Fato>)}
+          <Fato rotulo="Histórico do órgão" detalhe={d.historicoOrgao?.naoParticipou ? `${d.historicoOrgao.naoParticipou} sem participar` : null}>{d.historicoOrgao?.texto ?? <Dash />}</Fato>
+          {porBu.map(([bu, v]) => <Fato key={bu} rotulo={`No escopo: ${ROTULO_BU[bu] ?? bu}`}>{v != null ? moeda(v) : 'valor não informado'}</Fato>)}
+        </Fatos>
+        {f.faltando.length ? <Alert tone="warn">O edital não trouxe: {f.faltando.join(', ')}. Confira no PDF antes da proposta.</Alert> : null}
+        {decisoes.length ? (
+          <Coluna titulo="Decisão por BU">
+            <Selos>{decisoes.map((x) => <Status key={x.bu} tone={x.participar ? 'live' : 'off'}>{ROTULO_BU[x.bu] ?? x.bu}: {x.participar ? 'participa' : `não (${x.motivo?.toLowerCase().replace(/_/g, ' ')}${x.texto ? ` · ${x.texto}` : ''})`}</Status>)}</Selos>
+          </Coluna>
+        ) : null}
+      </Pilha>
+    </Cartao>
+  );
+}
+
 // ── Parecer ───────────────────────────────────────────────────────────────
 
 function Pagina({ a, irPara }: { a: Achado; irPara: (p: number) => void }) {
@@ -190,6 +215,8 @@ function Parecer({ d, irPara }: { d: LicitacaoDetalhe; irPara: (p: number) => vo
         </Cartao>
       ) : null}
 
+      {d.ficha ? <FichaEdital d={d} /> : null}
+
       {!e ? (
         <Panel>
           <EmptyState title="Edital ainda não lido" hint={d.cabecalho.decisao === 'PARTICIPAR' ? 'A leitura completa está na fila; atualize em instantes.' : 'A leitura completa só roda depois da decisão de participar.'} />
@@ -218,7 +245,7 @@ function Parecer({ d, irPara }: { d: LicitacaoDetalhe; irPara: (p: number) => vo
         <Panel>
           <PanelHeader title="Itens da licitação" hint="Valor informado pelo portal. O escopo é apontado pela IA na pré-leitura." />
           <Table>
-            <thead><tr><Th>Item</Th><Th>Descrição</Th><Th numeric>Quantidade</Th><Th numeric>Valor estimado</Th><Th>Escopo</Th></tr></thead>
+            <thead><tr><Th>Item</Th><Th>Descrição</Th><Th numeric>Quantidade</Th><Th numeric>Valor estimado</Th><Th>BU</Th><Th>Escopo</Th></tr></thead>
             <tbody>
               {d.itens.map((i) => (
                 <Tr key={i.id}>
@@ -226,6 +253,8 @@ function Parecer({ d, irPara }: { d: LicitacaoDetalhe; irPara: (p: number) => vo
                   <Td>{i.descricao}</Td>
                   <Td numeric>{i.quantidade ? `${numero(i.quantidade)} ${i.unidade}` : <Dash />}</Td>
                   <Td numeric>{valorDoItem(i) || <Dash />}</Td>
+                  <Td>{i.bu ? <span title={i.buOrigem === 'ESTIMADA' ? 'estimada pela pré-leitura' : i.buOrigem === 'PRODUTO' ? 'pelo produto casado' : undefined}>
+                    {ROTULO_BU[i.bu] ?? i.bu}{i.buOrigem === 'ESTIMADA' ? '*' : ''}</span> : <Dash />}</Td>
                   <Td><Status tone={i.noEscopo ? 'live' : 'off'}>{i.noEscopo ? 'no escopo' : 'fora'}</Status></Td>
                 </Tr>
               ))}

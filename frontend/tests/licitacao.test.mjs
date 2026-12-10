@@ -93,3 +93,22 @@ test('histórico: evento da auditoria em português', async () => {
   assert.equal(detalheDoEvento({ linhas: 12, tetoAConferir: 1, semCorrespondencia: 3 }), 'linhas: 12 · teto a conferir: 1 · sem correspondência: 3');
   assert.equal(detalheDoEvento(null), '');
 });
+
+test('spec 009: ficha do edital formata data, sim/não, meses e itens', async () => {
+  const { valorDaFicha } = await import('../src/lib/licitacao.ts');
+  assert.equal(valorDaFicha('dataDisputa', '2026-12-21'), '21/12/2026');
+  assert.equal(valorDaFicha('cadastradoNoPortal', false), 'não');
+  assert.equal(valorDaFicha('duracaoContrato', 12), '12 meses');
+  assert.equal(valorDaFicha('itensMeEpp', 0), 'nenhum');
+  assert.equal(valorDaFicha('prazoEntrega', null), '');
+});
+
+test('spec 009 RN-006: BUs do escopo e validação da decisão por BU', async () => {
+  const { busDosItens, erroDaDecisaoPorBu } = await import('../src/lib/licitacao.ts');
+  assert.deepEqual(busDosItens([{ bu: 'NUTRICAO', noEscopo: true }, { bu: 'MEDICAMENTO', noEscopo: true }, { bu: 'NUTRICAO', noEscopo: true }, { bu: 'ENFERMAGEM', noEscopo: false }]), ['NUTRICAO', 'MEDICAMENTO']);
+  assert.deepEqual(busDosItens([{ noEscopo: false }]), ['A_DEFINIR']);
+  assert.equal(erroDaDecisaoPorBu([{ bu: 'NUTRICAO', participar: null, motivo: '', texto: '' }]), 'Falta a decisão de Nutrição.');
+  assert.equal(erroDaDecisaoPorBu([{ bu: 'MEDICAMENTO', participar: false, motivo: '', texto: '' }]), 'Escolha o motivo de Medicamento não participar.');
+  assert.equal(erroDaDecisaoPorBu([{ bu: 'MEDICAMENTO', participar: false, motivo: 'OUTROS', texto: ' ' }]), 'Descreva o motivo "outros" de Medicamento.');
+  assert.equal(erroDaDecisaoPorBu([{ bu: 'NUTRICAO', participar: true, motivo: '', texto: '' }, { bu: 'MEDICAMENTO', participar: false, motivo: 'VOLUME_BAIXO', texto: '' }]), null);
+});
